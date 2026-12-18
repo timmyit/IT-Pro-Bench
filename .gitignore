@@ -1,0 +1,19 @@
+# Local VM disks, manifests, credentials & eval ISOs (never commit)
+*.vhdx
+*.vhd
+*.iso
+vm/cache/
+vm/golden/*.vhdx
+vm/golden/*.json
+vm/golden/unattend-*.xml
+vm/.bench-cred.xml
+temp/
+
+# Per-machine config overrides
+config/settings.local.json
+
+# Raw run artifacts (commit curated JSONL baselines selectively)
+results/*/
+!results/*.jsonl
+*.log
+.DS_Store

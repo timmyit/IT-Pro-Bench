@@ -1,0 +1,12 @@
+{
+  "id": "ss_ps_cidr_vlsm",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "title": "IPv4 CIDR & VLSM Subnetting Toolkit",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following four functions and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\n1. Get-SubnetInfo -Cidr <string>\n   Returns a [PSCustomObject] with properties:\n   - Cidr (canonical 'network/prefix', e.g. '192.168.1.0/24')\n   - Network (string IPv4)\n   - Broadcast (string IPv4)\n   - Netmask (string IPv4)\n   - PrefixLength ([int] 0..32)\n   - TotalAddresses ([uint64])\n   - UsableHosts ([uint64]): for /32 -> 1; for /31 (RFC 3021) -> 2; for /0../30 -> TotalAddresses - 2\n   - FirstUsable (string IPv4): for /32 -> Network; for /31 -> Network; otherwise Network + 1\n   - LastUsable (string IPv4): for /32 -> Network; for /31 -> Broadcast; otherwise Broadcast - 1\n   Must handle 128.0.0.0/1 and high IPv4 ranges without signed 32-bit integer overflow, and throw a terminating error on invalid CIDR input.\n\n2. Test-CidrOverlap -CidrA <string> -CidrB <string>\n   Returns [bool] $true if the two IPv4 CIDR ranges share at least one IP address, otherwise $false.\n\n3. Split-VlsmBlock -Supernet <string> -HostCounts <int[]>\n   Allocates non-overlapping CIDR-aligned subnets inside -Supernet for each requested host count.\n   - Pack largest host requests first.\n   - Prefix sizing: if RequestedHosts <= 1 -> /32; if RequestedHosts == 2 -> /31; otherwise smallest prefix where (2^(32-p) - 2) >= RequestedHosts.\n   - Align each allocated block on its CIDR boundary.\n   - Throw a terminating error if -Supernet cannot fit all requested blocks or if any host count < 1.\n   - Return [PSCustomObject[]] sorted ascending by network address, each with: Cidr, Network, PrefixLength, RequestedHosts, UsableHosts.\n\n4. Get-Supernet -Cidrs <string[]>\n   Returns the single minimal covering IPv4 CIDR string (e.g. '10.0.0.0/22') that contains all provided CIDRs. Throw a terminating error if -Cidrs is empty.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

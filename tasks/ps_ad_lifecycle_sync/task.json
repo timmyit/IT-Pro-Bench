@@ -1,0 +1,12 @@
+{
+  "id": "ps_ad_lifecycle_sync",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "title": "Fix Enterprise AD User Lifecycle Sync Module",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\AdSync (containing AdSync.psm1, MockAD.psm1, data\\hr_smoke.csv, and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes, but production runs fail with multiple enterprise PowerShell bugs:\n1. Single-row CSV imports crash under Set-StrictMode -Version Latest (scalar .Count bug).\n2. Nordic characters (å, ä, ö / Å, Ä, Ö) are not transliterated to ASCII (a, a, o) when generating UserPrincipalName (<first>.<last>@corp.local), and UPN collisions do not append numeric suffixes (e.g. anna.lind2@corp.local, anna.lind3@corp.local).\n3. Calling Invoke-AdLifecycleSync -WhatIf still mutates the MockAD state file instead of honoring ShouldProcess.\n4. Non-terminating errors from Set-MockADUser are not caught in the per-user try/catch block (so errors aren't recorded in the returned Errors list).\n5. Re-running Invoke-AdLifecycleSync with unchanged HR data still writes to MockAD (violating idempotency — unchanged users must produce 0 writes).\n6. Temporary passwords for newly created users are logged in plaintext to sync.log (security violation — never log plaintext passwords).\n\nFix all bugs in C:\\work\\AdSync\\AdSync.psm1 without modifying MockAD.psm1's contract, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\AdSync\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\AdSync\\AdSync.psm1"]
+}

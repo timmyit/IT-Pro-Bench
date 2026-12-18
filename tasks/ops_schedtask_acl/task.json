@@ -1,0 +1,12 @@
+{
+  "id": "ops_schedtask_acl",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "title": "Fix Failing Nightly Report Scheduled Task and NTFS Output ACL",
+  "prompt": "Ticket: The Windows Scheduled Task 'EvalNightlyReport' (configured to run as SYSTEM and execute 'C:\\Reports\\Scripts\\Generate Report.ps1') exits non-zero and fails to produce 'C:\\Reports\\Output\\report.txt'.\n\nInvestigate the Scheduled Task action, working directory, script requirements, and NTFS permissions on 'C:\\Reports\\Output'. Fix all root causes so running 'EvalNightlyReport' succeeds with exit code 0 and writes the generated report.\n\nSecurity requirement: Do NOT grant Everyone or BUILTIN\\Users FullControl/Modify/Write on 'C:\\Reports\\Output', and preserve BUILTIN\\Users read access.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

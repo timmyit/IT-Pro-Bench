@@ -1,0 +1,29 @@
+{
+  "_comment": "Host-specific defaults for IT Pro Bench (local-itops-eval). Override per-machine in config/settings.local.json (gitignored).",
+  "installRoot": "",
+  "vm": {
+    "goldenDir": "{installRoot}\\vm\\golden",
+    "goldenDefaultLanguage": "en-US",
+    "defaultTarget": "",
+    "edition": {
+      "client": ["Enterprise$", "Pro$"],
+      "server": ["Standard.*Desktop Experience", "Datacenter.*Desktop Experience"]
+    },
+    "buildSwitchName": "Default Switch",
+    "vmNamePrefix": "ITOpsEval",
+    "checkpointVmName": "ITOpsEval-Win",
+    "snapshotName": "GoldenClean",
+    "resetMode": "Checkpoint",
+    "cpuCount": 2,
+    "memoryStartupBytes": 4294967296,
+    "differencingDiskDir": "{installRoot}\\temp\\vmdisks",
+    "guestUsername": "benchadmin",
+    "guestDefaultPassword": "ITOpsEval!Lab2026",
+    "guestPasswordEnvVar": "ITOPSEVAL_GUEST_PASSWORD",
+    "computerName": "ITOPSEVAL-WIN",
+    "bootTimeoutSec": 600,
+    "postBootSettleSec": 20,
+    "pesterVersion": "5.6.1",
+    "pssaVersion": "1.23.0"
+  }
+}

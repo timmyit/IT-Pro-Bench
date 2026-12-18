@@ -1,0 +1,12 @@
+{
+  "id": "ps_event_log_correlator",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "title": "Fix Multi-Source Security Event Log, IIS W3C, and DHCP Correlator",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\LogCorrelator (LogCorrelator.psm1, data\\smoke_*, and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on UTC-only input, but production correlation fails with these bugs in LogCorrelator.psm1:\n1. Timezone normalization: Security XML events, IIS W3C logs (UTC), and DHCP lease CSVs contain mixed timezone offsets (e.g. Z, +02:00, -05:00). Timestamps must be normalized to UTC ([DateTimeOffset]::Parse(...).UtcDateTime) before correlating and sorting.\n2. Event coverage: Security XML parser only handles EventID 4625; it must parse EventIDs 4624 (LogonSuccess), 4625 (LogonFailed), 4740 (AccountLockout), and 4720 (AccountCreated) and extract TargetUserName and IpAddress.\n3. DHCP enrichment: Each correlated event must enrich SourceIp with the active Hostname from the DHCP lease covering that UTC timestamp (StartUtc <= TimestampUtc <= EndUtc), or $null if none.\n4. Pipeline purity: LogCorrelator.psm1 currently calls Write-Host during processing, polluting host output. Remove all Write-Host calls and return pure [PSCustomObject] records sorted ascending by TimestampUtc.\n\nFix all bugs in C:\\work\\LogCorrelator\\LogCorrelator.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\LogCorrelator\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\LogCorrelator\\LogCorrelator.psm1"]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "ss_ps_patch_window",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "title": "Patch Tuesday Maintenance Window Scheduler (Leap Years & DST)",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines:\n\n1. Get-PatchTuesday -Year <int> -Month <int>\n   Returns a [DateTime] (Date component, 00:00:00) representing the 2nd Tuesday of the given year and month.\n\n2. Get-PatchMaintenanceWindows -Year <int> -OffsetDays <int> -StartTime <string> -EndTime <string> [-TimeZoneId <string>]\n   - Default -TimeZoneId is 'Europe/Stockholm' (must accept IANA IDs like 'Europe/Stockholm' or Windows IDs like 'W. Europe Standard Time').\n   - -StartTime and -EndTime are 'HH:mm' 24-hour local times (if EndTime <= StartTime, EndTime falls on the next calendar day).\n   - For each month 1..12 of -Year, computes PatchTuesday + OffsetDays (correctly crossing leap days like 2024-02-29 and month boundaries).\n   - Converts local start/end wall times in -TimeZoneId to UTC accurately across DST spring-forward and fall-back transitions (if a local wall time falls in a spring-forward invalid gap, shift forward by the DST delta; if ambiguous during fall-back, use the earlier/daylight offset for Start and later/standard offset for End).\n   - Returns 12 [PSCustomObject] records with properties:\n     - Month ([int] 1..12)\n     - PatchTuesday (string 'yyyy-MM-dd')\n     - WindowDate (string 'yyyy-MM-dd')\n     - StartUtc ([DateTime] with Kind = Utc)\n     - EndUtc ([DateTime] with Kind = Utc)\n     - DurationMinutes ([int]: exact elapsed UTC minutes between StartUtc and EndUtc)\n\nMust pass Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

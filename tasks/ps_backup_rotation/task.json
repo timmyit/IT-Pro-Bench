@@ -1,0 +1,12 @@
+{
+  "id": "ps_backup_rotation",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "title": "Fix Backup Rotation Engine with Retention, Stale Lock Recovery, and Atomic Manifest",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\BackupRotation (BackupRotation.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on simple ASCII daily files, but production runs fail with these bugs in BackupRotation.psm1:\n1. Retention policy: Invoke-BackupRotation only keeps the latest -KeepDaily files; it must implement GFS retention keeping:\n   - The newest -KeepDaily backups (by YYYY-MM-DD date parsed from filename)\n   - The newest -KeepWeekly weekly backups (latest backup per ISO week YYYY-Www)\n   - The newest -KeepMonthly monthly backups (latest backup per calendar month YYYY-MM)\n   A backup matching ANY of the three tiers is retained; all others are pruned.\n2. Stale lockfile recovery: If '.rotation.lock' exists in -BackupDir with a non-existent PID or age older than -LockTtlMinutes, recover it automatically and proceed; if held by a live process within TTL, throw a terminating error without deleting any backups.\n3. Paths with spaces, brackets ('[prod]'), and Unicode ('åäö'): Current code uses -Path instead of -LiteralPath, failing on wildcard characters.\n4. Atomic SHA-256 manifest: Write 'manifest.json' atomically (write to temp file + Move-Item -Force) containing sorted entries { Name, Date, Sha256, SizeBytes } for all retained backups, and remove '.rotation.lock' in a finally block.\n5. Idempotency: Running Invoke-BackupRotation a second time on the same directory must prune 0 files and keep the exact same manifest.\n\nFix all bugs in C:\\work\\BackupRotation\\BackupRotation.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\BackupRotation\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\BackupRotation\\BackupRotation.psm1"]
+}

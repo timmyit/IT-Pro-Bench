@@ -1,0 +1,12 @@
+{
+  "id": "ops_broken_service",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "title": "Recover Broken Internal Heartbeat Windows Service",
+  "prompt": "Ticket: After last night's maintenance window, the internal Windows service 'EvalHeartbeatSvc' (installed under 'C:\\ProgramData\\Eval Svc') failed to start and stopped updating its heartbeat file ('C:\\ProgramData\\Eval Svc\\status.json').\n\nInvestigate the service configuration, Registry keys, and Windows Event Logs, fix all root causes so 'EvalHeartbeatSvc' is running, set to start Automatically on boot, and actively updating status.json. Do not replace the service binary or weaken folder permissions. Your fix will be verified after a full system reboot.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

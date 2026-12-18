@@ -1,0 +1,12 @@
+{
+  "id": "ss_ps_reg_policy_merger",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "title": "Ordered Windows .reg Policy Merger & Diff Engine",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines:\n\n1. Merge-RegPolicies -PolicyTexts <string[]>\n   Parses and merges an ordered array of Windows .reg policy texts (in precedence order; later policies override earlier ones):\n   - Ignore header lines ('Windows Registry Editor Version 5.00'), blank lines, and ';' comment lines.\n   - Handle key headers '[HKEY_...]' (case-insensitive key matching, preserving canonical key path).\n   - Handle key deletion '[-HKEY_...]': removes the key and all of its subkeys and values.\n   - Handle value deletion '\"Name\"=-' (or '@=-'): removes that value from the current key.\n   - Handle default value '@=\"...\"', string values '\"Name\"=\"...\"' (unescaping \\\" and \\\\), and DWORD values '\"Name\"=dword:xxxxxxxx' (parsed to [uint32]).\n   - Return a [PSCustomObject] with:\n     - Keys: hashtable mapping KeyPath -> hashtable of ValueName -> Value (with default value stored under '@')\n     - Diff: [PSCustomObject] comparing the final merged state against the first policy (PolicyTexts[0]) with sorted string arrays (formatted as 'KeyPath\\ValueName'):\n       - Added (entries present in final state but not in PolicyTexts[0])\n       - Modified (entries present in both with different values)\n       - Removed (entries present in PolicyTexts[0] but deleted in final state)\n\nMust pass Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

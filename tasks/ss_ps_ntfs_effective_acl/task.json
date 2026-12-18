@@ -1,0 +1,12 @@
+{
+  "id": "ss_ps_ntfs_effective_acl",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "title": "NTFS Effective Permission & Inheritance Analyzer",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines:\n\n1. Get-EffectiveNtfsPermission -AclTree <object[]> -Path <string> -Principals <string[]>\n   Each node in -AclTree has:\n   - Path (string, e.g. 'C:\\Data', 'C:\\Data\\Finance')\n   - InheritanceDisabled ([bool])\n   - Aces (array of { Identity (string), Type ('Allow'|'Deny'), Rights (string[] from 'Read','Write','Execute','Delete','FullControl'), IsInherited ([bool]) })\n\n   Rules:\n   - Match ACEs whose Identity is in -Principals (case-insensitive).\n   - Expand 'FullControl' to @('Read', 'Write', 'Execute', 'Delete', 'FullControl').\n   - Enforce exact Windows NTFS precedence per atomic right:\n     Explicit Deny > Explicit Allow > Inherited Deny > Inherited Allow.\n     (Note: an Explicit Allow overrides an Inherited Deny!)\n   - Return a [PSCustomObject] with:\n     - Path (string)\n     - EffectiveRights (string[] sorted alphabetically of granted atomic rights among 'Delete','Execute','Read','Write'; include 'FullControl' if all 4 are granted or 'FullControl' is effectively granted)\n     - DeniedRights (string[] sorted alphabetically of rights explicitly or effectively denied)\n     - BrokenInheritance ([bool]: $true if the node has InheritanceDisabled = $true)\n\n2. Find-BrokenInheritanceNodes -AclTree <object[]>\n   Returns [string[]] of Paths (sorted ascending) where InheritanceDisabled is $true.\n\nMust pass Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}
