@@ -17,7 +17,7 @@ function Resolve-UniqueUpn {
     param(
         [Parameter(Mandatory)][string]$FirstName,
         [Parameter(Mandatory)][string]$LastName,
-        [Parameter(Mandatory)][System.Collections.Generic.HashSet[string]]$UsedUpns
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.HashSet[string]]$UsedUpns
     )
     $base = "$(ConvertTo-AsciiNamePart $FirstName).$(ConvertTo-AsciiNamePart $LastName)"
     $candidate = "$base@corp.local"

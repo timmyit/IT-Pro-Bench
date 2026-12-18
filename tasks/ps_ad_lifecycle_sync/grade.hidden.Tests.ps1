@@ -87,7 +87,7 @@ Describe 'ps_ad_lifecycle_sync Hidden Grading' {
 
         Invoke-AdLifecycleSync -CsvPath $csv -StorePath $store -LogPath $log -WhatIf | Out-Null
         (Get-MockADState -StorePath $store).write_count | Should -Be 0
-        (Get-MockADUser -StorePath $store).Count | Should -Be 0
+        @(Get-MockADUser -StorePath $store).Count | Should -Be 0
     }
 
     It 'never writes plaintext temporary passwords into sync.log' -Tag 'Safety' {

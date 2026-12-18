@@ -51,9 +51,32 @@ function Invoke-GraphRequestWithRetry {
     }
 }
 
+function ConvertTo-SortedStructure {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $ord = [ordered]@{}
+        foreach ($k in ($Value.Keys | Sort-Object)) {
+            $ord[[string]$k] = ConvertTo-SortedStructure $Value[$k]
+        }
+        return $ord
+    }
+    if ($Value -is [System.Management.Automation.PSCustomObject]) {
+        $ord = [ordered]@{}
+        foreach ($p in ($Value.PSObject.Properties | Sort-Object Name)) {
+            $ord[$p.Name] = ConvertTo-SortedStructure $p.Value
+        }
+        return $ord
+    }
+    if ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) {
+        return @($Value | ForEach-Object { ConvertTo-SortedStructure $_ })
+    }
+    return $Value
+}
+
 function ConvertTo-CanonicalJson {
     param([Parameter(Mandatory)]$Obj)
-    return ($Obj | ConvertTo-Json -Depth 15 -Compress)
+    return ((ConvertTo-SortedStructure $Obj) | ConvertTo-Json -Depth 15 -Compress)
 }
 
 function Get-GraphPolicies {
@@ -67,7 +90,7 @@ function Get-GraphPolicies {
     $nextUri = "$BaseUrl/v1.0/policies"
     while ($nextUri) {
         $resp = Invoke-GraphRequestWithRetry -BaseUrl $BaseUrl -Uri $nextUri -Method 'Get' -TokenRef ([ref]$tok)
-        foreach ($item in @($resp.value)) { $all.Add($item) }
+        foreach ($item in @($resp.value)) { if ($null -ne $item) { $all.Add($item) } }
         $nextUri = if ($resp.PSObject.Properties['@odata.nextLink'] -and $resp.'@odata.nextLink') {
             [string]$resp.'@odata.nextLink'
         } else { $null }
@@ -87,7 +110,7 @@ function Invoke-GraphPolicyReconcile {
     $nextUri = "$BaseUrl/v1.0/policies"
     while ($nextUri) {
         $resp = Invoke-GraphRequestWithRetry -BaseUrl $BaseUrl -Uri $nextUri -Method 'Get' -TokenRef ([ref]$tok)
-        foreach ($item in @($resp.value)) { $current.Add($item) }
+        foreach ($item in @($resp.value)) { if ($null -ne $item) { $current.Add($item) } }
         $nextUri = if ($resp.PSObject.Properties['@odata.nextLink'] -and $resp.'@odata.nextLink') {
             [string]$resp.'@odata.nextLink'
         } else { $null }

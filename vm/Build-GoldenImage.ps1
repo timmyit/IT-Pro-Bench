@@ -178,11 +178,12 @@ function Build-OneGoldenImage {
     )
 
     if (-not (Test-Path -LiteralPath $Iso)) { throw "ISO not found: $Iso" }
+    $Iso = (Resolve-Path -LiteralPath $Iso).ProviderPath
     $goldenDir = $settings.vm.goldenDir
     $isoLeaf = Split-Path -Leaf $Iso
 
     Write-EvalLog "Mounting ISO $isoLeaf" -Level STEP
-    $mount = Mount-DiskImage -ImagePath $Iso -PassThru
+    $mount = Mount-DiskImage -ImagePath $Iso -PassThru -ErrorAction Stop
     try {
         $isoDrive = ($mount | Get-Volume).DriveLetter + ':'
         $wim = Join-Path $isoDrive 'sources\install.wim'
@@ -196,17 +197,27 @@ function Build-OneGoldenImage {
         Write-EvalLog "[$targetName] Detected $($id.OsFamily) '$($id.EditionName)' (index $editionIndex), lang $($id.Language), build $($id.Build)" -Level OK
 
         $vhdxPath = Join-Path $goldenDir "$targetName.vhdx"
+        $manifestPath = Join-Path $goldenDir "$targetName.json"
         if (Test-Path -LiteralPath $vhdxPath) {
-            if (-not $Rebuild) {
+            if (-not $Rebuild -and (Test-Path -LiteralPath $manifestPath)) {
                 Write-EvalLog "[$targetName] Golden VHDX already exists — skipping. (Use -Rebuild to replace.)" -Level OK
                 return $vhdxPath
+            }
+            if (-not $Rebuild) {
+                Write-EvalLog "[$targetName] Found incomplete/unsealed VHDX (missing $targetName.json) — cleaning up and rebuilding." -Level WARN
+            }
+            $staleBuildVm = "$($settings.vm.vmNamePrefix)-GoldenBuild-$targetName"
+            if (Get-VM -Name $staleBuildVm -ErrorAction SilentlyContinue) {
+                Write-EvalLog "[$targetName] Removing leftover build VM '$staleBuildVm'." -Level WARN
+                Stop-VM -Name $staleBuildVm -TurnOff -Force -ErrorAction SilentlyContinue
+                Remove-VM -Name $staleBuildVm -Force
             }
             $referencing = Get-VM -ErrorAction SilentlyContinue | Get-VMHardDiskDrive -ErrorAction SilentlyContinue |
                 Where-Object { $_.Path -and ((Get-VHD -Path $_.Path -ErrorAction SilentlyContinue).ParentPath -eq $vhdxPath) }
             if ($referencing) {
                 throw "[$targetName] Cannot rebuild: VM(s) still reference $vhdxPath ($(($referencing.VMName | Select-Object -Unique) -join ', ')). Run .\vm\Remove-EvalVms.ps1 first."
             }
-            Write-EvalLog "[$targetName] -Rebuild: removing existing golden VHDX." -Level WARN
+            Write-EvalLog "[$targetName] Removing existing golden VHDX." -Level WARN
             Set-ItemProperty -LiteralPath $vhdxPath -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $vhdxPath -Force
         }
@@ -330,6 +341,7 @@ function Build-OneGoldenImage {
         Copy-Item -ToSession $sess -Path $provScript -Destination 'C:\Windows\Temp\Provision-Guest.ps1' -Force
         Invoke-Command -Session $sess -ScriptBlock {
             param($pwshV, $pesterV, $pssaV)
+            Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
             & 'C:\Windows\Temp\Provision-Guest.ps1' -PwshVersion $pwshV -PesterVersion $pesterV -PssaVersion $pssaV
             Remove-Item 'C:\Windows\Temp\Provision-Guest.ps1' -Force -ErrorAction SilentlyContinue
         } -ArgumentList $PwshVersion, $settings.vm.pesterVersion, $settings.vm.pssaVersion | ForEach-Object {

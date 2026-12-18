@@ -24,7 +24,8 @@ function ConvertTo-MaskUInt32 {
         throw "Invalid prefix length: $PrefixLength"
     }
     if ($PrefixLength -eq 0) { return [uint32]0 }
-    return [uint32]([uint64]0xFFFFFFFF -shl (32 - $PrefixLength) -band 0xFFFFFFFF)
+    $allOnes = [uint64][uint32]::MaxValue
+    return [uint32](($allOnes -shl (32 - $PrefixLength)) -band $allOnes)
 }
 
 function Split-CidrInternal {
@@ -36,7 +37,7 @@ function Split-CidrInternal {
     $prefix = [int]$Matches[2]
     $mask = ConvertTo-MaskUInt32 -PrefixLength $prefix
     $net = [uint32]($ipVal -band $mask)
-    $invMask = [uint32](([uint64]0xFFFFFFFF) -bxor $mask)
+    $invMask = [uint32](([uint64][uint32]::MaxValue) -bxor [uint64]$mask)
     $bcast = [uint32]($net -bor $invMask)
     return [PSCustomObject]@{
         NetworkVal   = $net

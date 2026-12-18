@@ -86,7 +86,7 @@ function Start-MockGraphServer {
                     if ($req.QueryString['skip']) { $skip = [int]$req.QueryString['skip'] }
                     $all = @($St.policies)
                     $end = [math]::Min($all.Count, $skip + $PgSize)
-                    $slice = if ($skip -lt $all.Count) { @($all[$skip..($end - 1)]) } else { @() }
+                    $slice = @(if ($skip -lt $all.Count) { $all[$skip..($end - 1)] })
                     $payload = [ordered]@{ value = $slice }
                     if ($end -lt $all.Count) {
                         $payload['@odata.nextLink'] = "http://127.0.0.1:$Port/v1.0/policies?skip=$end"
@@ -185,7 +185,7 @@ function Invoke-GraphPolicyReconcile {
         [Parameter(Mandatory)][string]$AccessToken,
         [Parameter(Mandatory)][object[]]$DesiredPolicies
     )
-    $current = Get-GraphPolicies -BaseUrl $BaseUrl -AccessToken $AccessToken
+    $current = @(Get-GraphPolicies -BaseUrl $BaseUrl -AccessToken $AccessToken)
     $reqs = @()
     $idCounter = 1
     foreach ($d in $DesiredPolicies) {

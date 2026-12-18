@@ -30,7 +30,7 @@ Describe 'ps_graph_reconciler Hidden Grading' {
         }
     }
 
-    It 'chunks $batch requests into <= 20 items and preserves deeply nested JSON (>2 levels)' {
+    It 'chunks $batch requests into at most 20 items and preserves deeply nested JSON (more than 2 levels)' {
         $srv = Start-MockGraphServer -InitialPolicies @() -PageSize 10
         try {
             $desired = @(1..25 | ForEach-Object {

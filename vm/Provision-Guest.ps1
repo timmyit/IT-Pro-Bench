@@ -23,7 +23,17 @@ $pwshExe = 'C:\Program Files\PowerShell\7\pwsh.exe'
 if (-not (Test-Path $pwshExe)) {
     $msiUrl = "https://github.com/PowerShell/PowerShell/releases/download/v$PwshVersion/PowerShell-$PwshVersion-win-x64.msi"
     $msiPath = Join-Path $env:TEMP "PowerShell-$PwshVersion-win-x64.msi"
-    Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath -UseBasicParsing
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        $dl = Start-Process -FilePath 'curl.exe' -ArgumentList @(
+            '-fsSL', '--retry', '4', '--retry-delay', '3',
+            '-o', "`"$msiPath`"", "`"$msiUrl`""
+        ) -Wait -PassThru -NoNewWindow
+        if ($dl.ExitCode -ne 0) {
+            throw "Failed to download PowerShell $PwshVersion MSI via curl.exe (exit code $($dl.ExitCode))."
+        }
+    } else {
+        Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath -UseBasicParsing
+    }
     $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @(
         '/i', "`"$msiPath`"",
         '/qn', '/norestart',
@@ -43,15 +53,22 @@ if (-not (Test-Path $pwshExe)) {
 }
 
 Write-Output "[Provision] Registering PowerShell.7 remoting endpoint and installing Pester $PesterVersion + PSScriptAnalyzer $PssaVersion..."
+try { Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope LocalMachine -Force } catch [System.Security.SecurityException] { }
 $pwshSetup = @"
 Set-StrictMode -Version Latest
 `$ErrorActionPreference = 'Stop'
+try { Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope LocalMachine -Force } catch [System.Security.SecurityException] { }
 Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
-Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-Install-Module -Name Pester -RequiredVersion '$PesterVersion' -Scope AllUsers -Force -SkipPublisherCheck -AllowClobber
-Install-Module -Name PSScriptAnalyzer -RequiredVersion '$PssaVersion' -Scope AllUsers -Force -SkipPublisherCheck -AllowClobber
+if (Get-Command Install-PSResource -ErrorAction SilentlyContinue) {
+    Install-PSResource -Name Pester -Version '$PesterVersion' -Scope AllUsers -TrustRepository -Reinstall -AcceptLicense
+    Install-PSResource -Name PSScriptAnalyzer -Version '$PssaVersion' -Scope AllUsers -TrustRepository -Reinstall -AcceptLicense
+} else {
+    Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+    Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+    Install-Module -Name Pester -RequiredVersion '$PesterVersion' -Scope AllUsers -Force -SkipPublisherCheck -AllowClobber
+    Install-Module -Name PSScriptAnalyzer -RequiredVersion '$PssaVersion' -Scope AllUsers -Force -SkipPublisherCheck -AllowClobber
+}
 "@
 & $pwshExe -NoProfile -NonInteractive -Command $pwshSetup
 if ($LASTEXITCODE -ne 0) {
