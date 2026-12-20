@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_cron_next_run",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "medium",
+  "title": "5-Field Cron Expression Parser and Next-Run UTC Calculator",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nGet-NextCronRun -Expression <string> -AfterUtc <datetime>\nReturns the earliest UTC [datetime] strictly AFTER -AfterUtc (with seconds/milliseconds = 0) matching the standard 5-field cron expression `minute hour day-of-month month day-of-week`:\n- Ranges: minute `0-59`, hour `0-23`, day-of-month `1-31`, month `1-12`, day-of-week `0-7` (where both `0` and `7` mean Sunday, `1`=Monday .. `6`=Saturday).\n- Field syntax: `*`, `*/n`, `a-b`, `a-b/n`, comma-separated lists (e.g. `1,15`, `*/15`, `1-5`).\n- Day matching: when BOTH day-of-month and day-of-week are restricted (neither is `*`), match if EITHER day-of-month OR day-of-week matches (standard Vixie cron semantics); when only one is restricted, require that one.\n- Must handle month/year rollovers and leap day (`0 0 29 2 *` -> next Feb 29).\n- Throw a terminating error on invalid expressions (wrong field count, out-of-range values, step <= 0).",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "ps_dsc_drift_reconciler",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "hard",
+  "title": "Fix Desired-State Drift Reconciler with AuditOnly, Absent Handling and Atomic Rollback",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\DriftEngine (DriftEngine.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a simple present-resource upsert, but production runs fail with these bugs in DriftEngine.psm1:\n1. AuditOnly / WhatIf safety: Passing -AuditOnly or -WhatIf still mutates -StatePath instead of only computing and returning the drift plan (Changed=$false, PlannedChanges populated, state file untouched).\n2. Absent resources: Resources with Ensure='absent' are not removed from the state store.\n3. Atomic rollback: If any resource has an invalid/forbidden value (e.g. Value -eq '__FAIL_WRITE__'), earlier mutations in the same run are left partially applied instead of keeping the original state file completely unchanged (atomic rollback).\n4. Idempotency: Re-running with already-converged state still increments write_count and rewrites the state file (must report AppliedCount=0 and leave write_count unchanged).\n\nFix all bugs in C:\\work\\DriftEngine\\DriftEngine.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\DriftEngine\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\DriftEngine\\DriftEngine.psm1"]
+}

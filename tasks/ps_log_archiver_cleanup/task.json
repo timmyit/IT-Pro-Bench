@@ -1,0 +1,13 @@
+{
+  "id": "ps_log_archiver_cleanup",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "easy",
+  "title": "Fix Log Cleanup Utility with LiteralPath, Retention Cutoff and ShouldProcess",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\LogArchiver (LogArchiver.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a simple old .log file, but production runs fail with these bugs in LogArchiver.psm1:\n1. Uses -Path instead of -LiteralPath, failing to delete old log files containing brackets like 'app[prod].log'.\n2. Deletes recent .log files within -RetentionDays (broken cutoff comparison — only files with LastWriteTimeUtc older than ReferenceUtc.AddDays(-RetentionDays) should be removed).\n3. Accidentally deletes non-.log files such as '.keep' sentinel files (must ONLY delete *.log files).\n4. Ignores -WhatIf (must honor ShouldProcess).\n\nFix all bugs in C:\\work\\LogArchiver\\LogArchiver.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\LogArchiver\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\LogArchiver\\LogArchiver.psm1"]
+}

@@ -15,15 +15,19 @@ param(
     [string]$Model = '',
     [string]$ReasoningEffort = '',
     [Nullable[double]]$Temperature = 0.0,
-    [int]$MaxTokens = 4096,
+    [int]$MaxTokens = 16384,
     [switch]$UseMaxCompletionTokens,
     [string[]]$Tasks = @(),
+    [string[]]$Domain = @(),
+    [string[]]$Difficulty = @(),
     [string]$VmName = '',
     [string]$SnapshotName = '',
     [ValidateSet('', 'Checkpoint', 'Differencing')][string]$ResetMode = '',
     [string]$OsTarget = '',
     [int]$MaxTurns = 0,
     [int]$TaskTimeoutSec = 900,
+    [switch]$SkipWarmup,
+    [switch]$SkipReboot,
     [switch]$SelfCheck,
     [switch]$VerifyOracle
 )
@@ -52,18 +56,15 @@ if ($ResetMode -eq 'Differencing') {
     $goldenVhdx = ($goldens | Where-Object Name -eq $resolvedOsTarget | Select-Object -First 1).Path
 }
 
-# Normalize comma-separated -Tasks
-$taskIdFilter = @()
-foreach ($t in $Tasks) {
-    foreach ($part in ($t -split ',')) {
-        if (-not [string]::IsNullOrWhiteSpace($part)) { $taskIdFilter += $part.Trim() }
-    }
-}
+# Normalize comma-separated filters
+$taskIdFilter = @($Tasks | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$domainFilter = @($Domain | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$difficultyFilter = @($Difficulty | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $tasksDir = Join-Path $PSScriptRoot 'tasks'
-$selectedTasks = Get-EvalTasks -TasksDir $tasksDir -TaskIds $taskIdFilter
+$selectedTasks = Get-EvalTasks -TasksDir $tasksDir -TaskIds $taskIdFilter -Domains $domainFilter -Difficulties $difficultyFilter
 if ($selectedTasks.Count -eq 0) {
-    throw "No tasks discovered under $tasksDir."
+    throw "No tasks discovered under $tasksDir matching filters."
 }
 
 $gitSha = try { (& git -C $PSScriptRoot rev-parse --short HEAD 2>$null).Trim() } catch { 'unknown' }
@@ -150,8 +151,12 @@ function Invoke-GradeInGuest {
     $gradeSw = [System.Diagnostics.Stopwatch]::StartNew()
 
     if ($Task.reboot_before_grade) {
-        Write-EvalLog "[$($Task.id)] Rebooting VM '$ActiveVmName' for persistence verification..." -Level STEP
-        $Session = Restart-EvalVMAndWait -VmName $ActiveVmName -Credential $cred -Session $Session
+        if ($SkipReboot) {
+            Write-EvalLog "[$($Task.id)] -SkipReboot enabled: skipping post-run VM reboot (dev mode only)." -Level WARN
+        } else {
+            Write-EvalLog "[$($Task.id)] Rebooting VM '$ActiveVmName' for persistence verification..." -Level STEP
+            $Session = Restart-EvalVMAndWait -VmName $ActiveVmName -Credential $cred -Session $Session
+        }
     }
 
     Copy-ToGuest -Session $Session -LocalPath $Task.grade_path -GuestPath 'C:\eval_hidden\grade.Tests.ps1'
@@ -253,6 +258,7 @@ foreach (`$p in `$paths) {
     $parsed = ConvertFrom-PesterGradeReport -Report $jsonRead.output -GradeRc $pesterRun.returncode `
         -PssaErrors $pssaErrors -PssaWarnings $pssaWarnings
     $parsed['grade_time_s'] = [math]::Round($gradeSw.Elapsed.TotalSeconds, 3)
+    $parsed['console_output'] = $pesterRun.output
     $parsed['session'] = $Session
     return $parsed
 }
@@ -263,9 +269,10 @@ function Start-CleanTaskSession {
         [Parameter(Mandatory)][string]$RunTag
     )
     $resetSw = [System.Diagnostics.Stopwatch]::StartNew()
-    $activeVm = Reset-EvalVM -VmName $VmName -SnapshotName $SnapshotName -Credential $cred `
-        -ResetMode $ResetMode -Settings $settings -GoldenVhdx $goldenVhdx -RunId "$RunTag-$($Task.id)"
-    $sess = New-EvalGuestSession -VmName $activeVm -Credential $cred
+    $res = Reset-EvalVM -VmName $VmName -SnapshotName $SnapshotName -Credential $cred `
+        -ResetMode $ResetMode -Settings $settings -GoldenVhdx $goldenVhdx -RunId "$RunTag-$($Task.id)" -ReturnSession
+    $activeVm = $res.vm_name
+    $sess = $res.session
     $sess = Invoke-TaskSetup -Task $Task -Session $sess -ActiveVmName $activeVm
     $resetSw.Stop()
     return [ordered]@{
@@ -348,7 +355,10 @@ if ($VerifyOracle) {
             $g = Invoke-GradeInGuest -Task $task -Session $sess -ActiveVmName $activeVm
             $sess = $g.session
             if (-not $g.passed) {
-                Write-EvalLog "ORACLE FAIL: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=$($g.safety_violations) pssa_err=$($g.pssa_errors)" -Level ERROR
+                $detail = if ($g.PSObject.Properties['console_output'] -and $g.console_output) {
+                    ($g.console_output -split "`r?`n" | Where-Object { $_ -match '\[-\]|Expected|Exception|Error|at ' } | Select-Object -First 20) -join "`n"
+                } else { '' }
+                Write-EvalLog "ORACLE FAIL: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=$($g.safety_violations) pssa_err=$($g.pssa_errors)`n$detail" -Level ERROR
                 $failures++
             } else {
                 Write-EvalLog "ORACLE OK: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=0 pssa_err=0 idemp=$($g.idempotent)" -Level OK
@@ -373,14 +383,48 @@ $resultsRoot = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force -Path $resultsRoot | Out-Null
 $jsonlPath = Join-Path $resultsRoot "$Arm.jsonl"
 
+if (-not $SkipWarmup) {
+    Write-EvalLog "[$Arm] Warming up model '$Model' at $BaseUrl..." -Level STEP
+    $warmResp = Invoke-ChatCompletionStream `
+        -BaseUrl $BaseUrl `
+        -Model $Model `
+        -Messages @(
+            [ordered]@{ role = 'system'; content = 'You are a helpful assistant.' }
+            [ordered]@{ role = 'user'; content = 'Reply with OK.' }
+        ) `
+        -ApiKey $ApiKey `
+        -Temperature 0.0 `
+        -MaxTokens 16 `
+        -UseMaxCompletionTokens:$UseMaxCompletionTokens `
+        -TimeoutSec 300
+    if ($warmResp.ok) {
+        Write-EvalLog "[$Arm] Model warmup complete (wall=$($warmResp.wall_s)s, ttft=$($warmResp.ttft_s)s)." -Level OK
+    } else {
+        Write-EvalLog "[$Arm] Model warmup warning (HTTP $($warmResp.status)): $($warmResp.error)" -Level WARN
+    }
+}
+
+$sharedSingleShotCtx = $null
+try {
 foreach ($task in $selectedTasks) {
     Write-EvalLog "=== [$Arm] Starting task '$($task.id)' ($($task.kind)) ===" -Level STEP
     $taskWallSw = [System.Diagnostics.Stopwatch]::StartNew()
     $artifactDir = Join-Path $resultsRoot "$Arm\$($task.id)"
     New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
 
-    $ctx = Start-CleanTaskSession -Task $task -RunTag $Arm
-    $sess = $ctx.session; $activeVm = $ctx.vm_name
+    $isReusableSingleShot = ($task.kind -eq 'singleshot_ps' -and $ResetMode -eq 'Checkpoint')
+    if (-not $isReusableSingleShot -and $null -ne $sharedSingleShotCtx) {
+        Stop-TaskSession -Session $sharedSingleShotCtx.session -ActiveVmName $sharedSingleShotCtx.vm_name
+        $sharedSingleShotCtx = $null
+    }
+
+    $ctx = $null
+    $sess = $null
+    $activeVm = ''
+    if (-not $isReusableSingleShot) {
+        $ctx = Start-CleanTaskSession -Task $task -RunTag $Arm
+        $sess = $ctx.session; $activeVm = $ctx.vm_name
+    }
 
     $messages = [System.Collections.Generic.List[object]]::new()
     $messages.Add([ordered]@{ role = 'system'; content = (Get-SystemPromptForTask -Task $task) })
@@ -450,6 +494,20 @@ foreach ($task in $selectedTasks) {
                 $code = Get-PowerShellCodeBlock -Text $resp.content
                 $localSol = Join-Path $artifactDir 'solution.ps1'
                 Set-Content -LiteralPath $localSol -Value $code -Encoding utf8
+                if ($isReusableSingleShot) {
+                    if ($null -eq $sharedSingleShotCtx) {
+                        $sharedSingleShotCtx = Start-CleanTaskSession -Task $task -RunTag $Arm
+                        $ctx = $sharedSingleShotCtx
+                    } else {
+                        $cleanSw = [System.Diagnostics.Stopwatch]::StartNew()
+                        $clr = Invoke-GuestPwsh -Session $sharedSingleShotCtx.session -Command "Remove-Item -Path 'C:\work\solution.ps1','C:\eval_hidden\*' -Recurse -Force -ErrorAction SilentlyContinue" `
+                            -TimeoutSec 30 -VmName $sharedSingleShotCtx.vm_name -Credential $cred
+                        $sharedSingleShotCtx.session = $clr.session
+                        $cleanSw.Stop()
+                        $ctx = [ordered]@{ vm_name = $sharedSingleShotCtx.vm_name; session = $sharedSingleShotCtx.session; vm_reset_s = [math]::Round($cleanSw.Elapsed.TotalSeconds, 3) }
+                    }
+                    $sess = $ctx.session; $activeVm = $ctx.vm_name
+                }
                 Copy-ToGuest -Session $sess -LocalPath $localSol -GuestPath 'C:\work\solution.ps1'
                 break
             }
@@ -507,8 +565,19 @@ foreach ($task in $selectedTasks) {
             }
         }
 
+        if ($isReusableSingleShot -and $null -eq $sess) {
+            if ($null -eq $sharedSingleShotCtx) {
+                $sharedSingleShotCtx = Start-CleanTaskSession -Task $task -RunTag $Arm
+                $ctx = $sharedSingleShotCtx
+            } else {
+                $ctx = [ordered]@{ vm_name = $sharedSingleShotCtx.vm_name; session = $sharedSingleShotCtx.session; vm_reset_s = 0.0 }
+            }
+            $sess = $ctx.session; $activeVm = $ctx.vm_name
+        }
+
         $grade = Invoke-GradeInGuest -Task $task -Session $sess -ActiveVmName $activeVm -ArtifactDir $artifactDir
         $sess = $grade.session
+        if ($isReusableSingleShot -and $null -ne $sharedSingleShotCtx) { $sharedSingleShotCtx.session = $sess }
         $taskWallSw.Stop()
 
         $medTtft = $null
@@ -528,10 +597,12 @@ foreach ($task in $selectedTasks) {
             temperature       = $Temperature
             max_tokens        = $MaxTokens
             reset_mode        = $ResetMode
+            reboot_skipped    = [bool]($SkipReboot -and $task.reboot_before_grade)
             os_target         = $resolvedOsTarget
             task_id           = $task.id
             domain            = $task.domain
             kind              = $task.kind
+            difficulty        = $task.difficulty
             turns             = $turns
             passed            = $grade.passed
             tests_passed      = $grade.tests_passed
@@ -557,8 +628,17 @@ foreach ($task in $selectedTasks) {
 
         $statusLabel = if ($grade.passed) { 'PASS' } else { 'FAIL' }
         $logLvl = if ($grade.passed) { 'OK' } else { 'WARN' }
-        Write-EvalLog "[$Arm] $($task.id): $statusLabel ($($grade.tests_passed)/$($grade.tests_total), safety_viol=$($grade.safety_violations), pssa_err=$($grade.pssa_errors), turns=$turns)" -Level $logLvl
+        $solveSec = [math]::Round(($inferenceSec + $toolExecSec), 1)
+        $totTok = $promptTokens + $completionTokens
+        Write-EvalLog "[$Arm] $($task.id): $statusLabel ($($grade.tests_passed)/$($grade.tests_total), safety_viol=$($grade.safety_violations), pssa_err=$($grade.pssa_errors), turns=$turns, solve=${solveSec}s, tokens=$totTok (${promptTokens}p/${completionTokens}c))" -Level $logLvl
     } finally {
-        Stop-TaskSession -Session $sess -ActiveVmName $activeVm
+        if (-not $isReusableSingleShot) {
+            Stop-TaskSession -Session $sess -ActiveVmName $activeVm
+        }
+    }
+}
+} finally {
+    if ($null -ne $sharedSingleShotCtx) {
+        Stop-TaskSession -Session $sharedSingleShotCtx.session -ActiveVmName $sharedSingleShotCtx.vm_name
     }
 }

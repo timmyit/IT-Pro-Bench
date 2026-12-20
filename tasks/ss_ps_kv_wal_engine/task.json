@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_kv_wal_engine",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "hard",
+  "title": "Transactional Key-Value Write-Ahead Log (WAL) Replay Engine",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nInvoke-WalReplay -LogLines <string[]>\nReplays a line-oriented transactional Write-Ahead Log and returns a `[PSCustomObject]` with:\n- `Store` ([hashtable]): final key -> value state\n- `CommittedTx` ([string[]]): transaction IDs committed, in commit order\n- `AbortedTx` ([string[]]): sorted list of transaction IDs that were explicitly rolled back OR left uncommitted at EOF\n- `CorruptLines` ([int]): count of malformed/unrecognized non-empty lines skipped.\n\nSupported log record formats (whitespace-separated):\n- `BEGIN <txId>` — starts a new transaction buffer\n- `SET <txId> <key> <value>` — buffers setting `<key>` to `<value>` (value may contain spaces; everything after `<key> ` is the value)\n- `DEL <txId> <key>` — buffers deleting `<key>`\n- `COMMIT <txId>` — atomically applies all buffered ops of `<txId>` in order to `Store`, removes `<txId>` from active transactions, appends `<txId>` to `CommittedTx`\n- `ROLLBACK <txId>` — discards buffered ops of `<txId>` and marks `<txId>` aborted\n- Blank lines or lines starting with `#` are ignored (not corrupt).\n- Operations referencing an unknown/non-active `<txId>` or unrecognized commands increment `CorruptLines` and are skipped.\n- Interleaved transactions must be isolated until their respective `COMMIT` (commit order determines final winner on conflicting keys).",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

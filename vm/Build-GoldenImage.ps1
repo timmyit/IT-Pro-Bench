@@ -276,6 +276,7 @@ function Build-OneGoldenImage {
     $buildSwitch = $settings.vm.buildSwitchName
     New-VM -Name $buildVm -Generation 2 -MemoryStartupBytes $settings.vm.memoryStartupBytes `
         -VHDPath $vhdxPath -SwitchName $buildSwitch | Out-Null
+    Set-VMMemory -VMName $buildVm -DynamicMemoryEnabled $false
     Set-VM -Name $buildVm -ProcessorCount $settings.vm.cpuCount -AutomaticCheckpointsEnabled $false
     Enable-VMIntegrationService -VMName $buildVm -Name 'Guest Service Interface'
     Start-VM -Name $buildVm
@@ -403,8 +404,9 @@ function Initialize-AirGappedCheckpointVm {
     Write-EvalLog "Creating air-gapped checkpoint VM '$vmName' off '$GoldenVhdx'..." -Level STEP
     New-VHD -Path $diffPath -ParentPath $GoldenVhdx -Differencing | Out-Null
     New-VM -Name $vmName -Generation 2 -MemoryStartupBytes $settings.vm.memoryStartupBytes -VHDPath $diffPath | Out-Null
-    # Air-gapped: remove default network adapter
+    # Air-gapped: remove default network adapter and enforce static memory
     Get-VMNetworkAdapter -VMName $vmName -ErrorAction SilentlyContinue | Remove-VMNetworkAdapter
+    Set-VMMemory -VMName $vmName -DynamicMemoryEnabled $false
     Set-VM -Name $vmName -ProcessorCount $settings.vm.cpuCount -AutomaticCheckpointsEnabled $false -CheckpointType Standard
     Enable-VMIntegrationService -VMName $vmName -Name 'Guest Service Interface'
     Enable-VMIntegrationService -VMName $vmName -Name 'Time Synchronization'

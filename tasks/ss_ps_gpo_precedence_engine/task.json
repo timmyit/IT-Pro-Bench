@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_gpo_precedence_engine",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "hard",
+  "title": "Active Directory LSDOU GPO Precedence, BlockInheritance and Enforced Engine",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nResolve-GpoEffectivePolicy -Links <object[]> -TargetPath <string> [-BlockedScopes <string[]>]\nComputes the effective Active Directory Group Policy settings for `-TargetPath` (a slash-separated hierarchy from broadest to narrowest, e.g. `'Local/SiteA/corp.local/OU=Workstations/OU=Finance'`).\n\nEach entry in `-Links` is a hashtable/object with:\n- `Scope` ([string]): a prefix of `-TargetPath` (e.g. `'Local'`, `'Local/SiteA'`, `'Local/SiteA/corp.local'`, `'Local/SiteA/corp.local/OU=Workstations'`). Links whose `Scope` is NOT a prefix of `-TargetPath` must be ignored.\n- `GpoName` ([string])\n- `Order` ([int]): 1-based link order at that scope (lower Order = higher precedence, so Order 1 overrides Order 2).\n- `Enabled` ([bool]): disabled links are ignored.\n- `Enforced` ([bool]): Enforced (No Override) flag.\n- `Settings` ([hashtable]): key -> value policy settings.\n\nActive Directory LSDOU Precedence Semantics:\n1. Normal (non-Enforced) links apply from broadest scope (`Local`) to narrowest (`TargetPath`), and within a scope from highest `Order` number down to `Order = 1` (so narrower scope and lower Order win).\n2. `BlockInheritance`: if any ancestor scope (or `TargetPath` itself) appears in `-BlockedScopes`, ALL non-Enforced links from scopes strictly broader than the narrowest blocked scope are blocked and NOT applied.\n3. `Enforced` links are NEVER blocked by `BlockInheritance`, and ALWAYS override non-Enforced links! Among multiple Enforced links, broader scopes win over narrower scopes (and lower `Order` wins within the same scope).\n\nReturn a `[PSCustomObject]` with:\n- `EffectiveSettings` ([hashtable]): final key -> value map\n- `WinningGpo` ([hashtable]): final key -> `GpoName` that set the winning value.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

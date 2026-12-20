@@ -1,0 +1,13 @@
+{
+  "id": "ps_csv_inventory_cleaner",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "easy",
+  "title": "Fix Server Inventory CSV Normalizer and Deduplicator",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\InvCleaner (InvCleaner.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a 2-row clean CSV, but production runs fail with these bugs in InvCleaner.psm1:\n1. Single-row CSV files crash under Set-StrictMode -Version Latest (scalar .Count bug).\n2. Hostnames are not trimmed or normalized to uppercase, and duplicate Hostname rows are not deduplicated (must keep the row with the latest ISO-8601 LastSeen timestamp, sorted ascending by Hostname).\n3. Output fails if the parent directory of -OutputPath does not yet exist.\n4. Active servers are accidentally dropped if their Owner column is blank (must keep all rows with Status -ieq 'Active').\n\nFix all bugs in C:\\work\\InvCleaner\\InvCleaner.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\InvCleaner\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\InvCleaner\\InvCleaner.psm1"]
+}

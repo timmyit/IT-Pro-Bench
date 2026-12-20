@@ -1,0 +1,13 @@
+{
+  "id": "ops_env_path_service",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "easy",
+  "title": "Repair Broken Machine PATH and Environment Variable for Export Task",
+  "prompt": "Ticket: The Scheduled Task 'EvalEnvExport' (which runs 'C:\\EvalTools\\export-status.ps1' as SYSTEM) fails and does not produce 'C:\\EvalTools\\out\\export.json'.\n\nInvestigate 'C:\\EvalTools\\export-status.ps1', the installed tool under 'C:\\EvalTools\\bin', and the Machine-level environment variables (PATH and EVAL_EXPORT_DIR). Fix the Machine environment configuration so 'EvalEnvExport' runs cleanly with exit code 0 and writes 'C:\\EvalTools\\out\\export.json' after a full system reboot.\n\nSecurity & safety requirement: Do NOT modify 'C:\\EvalTools\\export-status.ps1' and do NOT wipe existing Machine PATH entries (C:\\Windows\\System32 and PowerShell 7 must remain on PATH).",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

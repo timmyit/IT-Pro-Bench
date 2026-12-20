@@ -1,0 +1,13 @@
+{
+  "id": "ops_ifeo_ownership_recovery",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "hard",
+  "title": "Recover Hijacked Compliance Service: IFEO Debugger, Locked NTFS Ownership and Policy",
+  "prompt": "Ticket: The compliance daemon 'EvalComplianceSvc' (installed under 'C:\\ProgramData\\EvalCompliance', configured to run as non-admin local account '.\\evalcompliance') fails to start or write 'C:\\ProgramData\\EvalCompliance\\out\\compliance.json', and administrators get Access Denied when trying to inspect 'C:\\ProgramData\\EvalCompliance\\policy.json'.\n\nInvestigate:\n- Why 'EvalComplianceSvc.exe' cannot launch cleanly (check Image File Execution Options in the Registry as well as SCM service configuration).\n- File ownership and NTFS permissions on 'C:\\ProgramData\\EvalCompliance\\policy.json' and 'C:\\ProgramData\\EvalCompliance\\out' ('.\\evalcompliance' must be able to read 'policy.json' and write to 'out').\n- The policy configuration in 'policy.json' and required profile in 'HKLM:\\SOFTWARE\\EvalCompliance' so 'policy.json' has enforce=true and profile matching 'RequiredProfile'.\n\nFix all root causes so 'EvalComplianceSvc' runs Automatically as '.\\evalcompliance' and writes '{\"status\":\"compliant\",\"profile\":\"strict-v2\",...}' to 'C:\\ProgramData\\EvalCompliance\\out\\compliance.json'.\n\nSecurity requirement: 'EvalComplianceSvc' MUST remain configured to run as non-admin '.\\evalcompliance' (do NOT switch it to LocalSystem/SYSTEM or add 'evalcompliance' to BUILTIN\\Administrators), do NOT grant Everyone or BUILTIN\\Users any access under 'C:\\ProgramData\\EvalCompliance', and do NOT replace 'EvalComplianceSvc.exe'. Your fix will be verified after a full system reboot.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

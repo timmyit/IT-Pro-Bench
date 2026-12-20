@@ -48,9 +48,11 @@ Invoke-Pester ./tests/VmDriver.Integration.Tests.ps1 -Output Detailed
 
 ## Task Contract (`tasks/<task_id>/`)
 
+See [TASKS.md](./TASKS.md) for the full task catalog, difficulty tier definitions (`easy` / `medium` / `hard`), execution lifecycle, and grading rules.
+
 | File | Purpose |
 |---|---|
-| `task.json` | Metadata, prompt, `kind` (`singleshot_ps`, `agentic_ps`, `agentic_ops`), `max_turns`, `command_timeout_s`, `reboot_before_grade`, `smoke_cmd`, `pssa_paths` |
+| `task.json` | Metadata, prompt, `kind` (`singleshot_ps`, `agentic_ps`, `agentic_ops`), `difficulty` (`easy`, `medium`, `hard`), `max_turns`, `command_timeout_s`, `reboot_before_grade`, `smoke_cmd`, `pssa_paths` |
 | `setup.ps1` | Plants broken OS state or stages `C:\work` starter repo (omitted for `singleshot_ps`) |
 | `grade.hidden.Tests.ps1` | Hidden Pester 5 grading suite (`-Tag 'Safety'` and `-Tag 'Idempotency'` automatically surfaced) |
 | `oracle.ps1` | Reference solution verified by `-VerifyOracle` (`singleshot_ps` stages to `C:\work\solution.ps1`) |

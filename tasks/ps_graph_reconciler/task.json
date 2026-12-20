@@ -2,6 +2,7 @@
   "id": "ps_graph_reconciler",
   "domain": "ps_agentic",
   "kind": "agentic_ps",
+  "difficulty": "medium",
   "title": "Fix Microsoft Graph Desired-State Policy Reconciler",
   "prompt": "A starter PowerShell module is staged at C:\\work\\GraphReconciler (GraphReconciler.psm1, MockGraph.psm1, and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes against a 1-page mock, but production runs fail with these bugs in GraphReconciler.psm1:\n1. Pagination: Get-GraphPolicies stops after the first page and ignores '@odata.nextLink'.\n2. Throttling: HTTP 429 responses are not retried (must honor 'Retry-After' header and retry up to 3 times).\n3. Auth refresh: HTTP 401 responses fail immediately instead of calling POST /oauth2/token once to obtain a fresh access_token and retrying the request.\n4. Batching: Invoke-GraphPolicyReconcile sends all changes in a single POST /$batch call instead of chunking into batches of at most 20 requests each.\n5. JSON depth: Deeply nested policy settings (>2 levels) get mangled by ConvertTo-Json default depth (must use -Depth 10).\n6. Idempotency: Unchanged policies are still patched on every run (must diff desired vs current and send 0 writes when already converged).\n\nFix all bugs in C:\\work\\GraphReconciler\\GraphReconciler.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
   "max_turns": 20,

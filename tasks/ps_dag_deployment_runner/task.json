@@ -1,0 +1,13 @@
+{
+  "id": "ps_dag_deployment_runner",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "hard",
+  "title": "Fix DAG Deployment Orchestrator with Cycle Detection, Rollback and Idempotency",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\DagDeploy (DagDeploy.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a 2-step linear deployment, but production runs fail with these bugs in DagDeploy.psm1:\n1. Topological ordering: Steps are executed in raw input order instead of dependency order (must satisfy all DependsOn prerequisites first, breaking ties alphabetically by Id).\n2. Cycle & missing dependency validation: Circular dependencies or unknown DependsOn IDs are not detected (must throw a terminating error before executing any step).\n3. Failure rollback: When a step's Action scriptblock throws, already-completed steps from the current run are not rolled back in reverse execution order via their Rollback scriptblocks, and downstream steps still execute.\n4. Idempotency: Already-completed step IDs persisted in -StatePath are re-executed on subsequent runs instead of skipped.\n\nFix all bugs in C:\\work\\DagDeploy\\DagDeploy.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\DagDeploy\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\DagDeploy\\DagDeploy.psm1"]
+}

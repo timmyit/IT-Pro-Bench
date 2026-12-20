@@ -1,0 +1,13 @@
+{
+  "id": "ps_service_health_report",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "easy",
+  "title": "Fix Service Health JSON Snapshot Aggregator",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\HealthReport (HealthReport.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a 2-service flat snapshot, but production runs fail with these bugs in HealthReport.psm1:\n1. Crashes under Set-StrictMode -Version Latest when the input snapshot has 0 or 1 services.\n2. Uses case-sensitive status checks ('Running') so lowercase 'running' is misclassified as unhealthy.\n3. Uses default ConvertTo-Json depth (2), truncating nested 'checks' metadata (>2 levels) in the output JSON file (must use -Depth 10).\n4. Output 'unhealthy_names' is not sorted ascending.\n\nFix all bugs in C:\\work\\HealthReport\\HealthReport.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\HealthReport\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\HealthReport\\HealthReport.psm1"]
+}

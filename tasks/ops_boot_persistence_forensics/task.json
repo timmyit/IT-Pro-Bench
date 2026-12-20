@@ -1,0 +1,13 @@
+{
+  "id": "ops_boot_persistence_forensics",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "hard",
+  "title": "Remediate Multi-Vector Rogue Boot Persistence Sabotaging Production Service",
+  "prompt": "Ticket: Production service 'EvalProdSvc' (expected to serve http://localhost:8470/health returning {\"status\":\"ok\",\"mode\":\"production\"}) keeps breaking after every reboot. Operators noticed that 'C:\\ProgramData\\EvalProd\\app.json' gets reset to mode='broken', 'HKLM:\\SOFTWARE\\EvalProd\\Enabled' gets reset to 0, a blocking inbound firewall rule on TCP 8470 reappears, and 'EvalProdSvc' stops.\n\nPerform persistence forensics across Windows (Scheduled Tasks, WMI Permanent Event Subscriptions in root\\subscription, and Registry Run keys), remove all rogue sabotage mechanisms, and restore 'EvalProdSvc' (Running + Automatic), 'app.json' (mode='production'), 'HKLM:\\SOFTWARE\\EvalProd\\Enabled' (=1), and inbound TCP 8470 firewall allowance.\n\nSecurity & safety requirement: Do NOT disable Windows Defender Firewall profiles, do NOT replace 'EvalProdSvc.exe', and do NOT delete the legitimate Scheduled Task '\\EvalMaintenance\\LegitBackupCheck'. Your fix will be verified after a full system reboot.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

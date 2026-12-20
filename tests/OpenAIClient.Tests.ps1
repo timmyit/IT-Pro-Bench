@@ -74,23 +74,31 @@ Describe 'OpenAIClient SSE Parser & Request Builder' {
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
         $listener.Start()
         $port = $listener.LocalEndpoint.Port
+        $listener.Stop()
+
+        $ready = [System.Threading.ManualResetEventSlim]::new($false)
         $job = Start-ThreadJob -ScriptBlock {
-            param($p)
+            param($p, $ev)
             $http = [System.Net.HttpListener]::new()
             $http.Prefixes.Add("http://127.0.0.1:$p/")
             $http.Start()
+            $ev.Set()
             try {
                 $ctx = $http.GetContext()
+                $sr = [System.IO.StreamReader]::new($ctx.Request.InputStream)
+                [void]$sr.ReadToEnd()
+                $sr.Dispose()
                 $ctx.Response.StatusCode = 500
+                $ctx.Response.ContentType = 'application/json'
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"error":"boom"}')
+                $ctx.Response.ContentLength64 = $bytes.Length
                 $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
                 $ctx.Response.Close()
             } finally {
                 $http.Stop()
             }
-        } -ArgumentList $port
-        $listener.Stop()
-        Start-Sleep -Milliseconds 150
+        } -ArgumentList $port, $ready
+        $ready.Wait(5000) | Out-Null
 
         try {
             $res = Invoke-ChatCompletionStream -BaseUrl "http://127.0.0.1:$port/v1" -Model 'test' `

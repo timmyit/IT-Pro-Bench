@@ -1,0 +1,13 @@
+{
+  "id": "ps_secret_scanner_redactor",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "hard",
+  "title": "Fix Secret Scanner and Redactor with Binary Protection and Masked Audit Report",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\SecretGuard (SecretGuard.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a simple API_KEY line, but production runs fail with these bugs in SecretGuard.psm1:\n1. Detection gaps: Must detect and redact (a) AWS Access Key IDs matching 'AKIA[0-9A-Z]{16}' -> '[REDACTED_AWS_KEY]', (b) Bearer tokens 'Bearer [A-Za-z0-9._-]{16,}' -> 'Bearer [REDACTED_TOKEN]', and (c) connection-string passwords 'Password=[^;\\r\\n]+' (case-insensitive) -> 'Password=[REDACTED_PWD]' (keeping existing 'API_KEY=...' redaction).\n2. Path & binary safety: Uses -Path (breaking on '[prod]' folder/file names) and rewrites binary files (.bin, .pfx, .exe, .dll) corrupting them (must skip binary extensions completely).\n3. Audit report leakage: Writes raw secret values into -ReportPath JSON (security violation — must NEVER write raw secrets into the report; only File, Rule, Count).\n4. Idempotency: Re-running on already-redacted files still counts findings and rewrites files (must report RedactedCount=0 and perform 0 writes on a second run).\n\nFix all bugs in C:\\work\\SecretGuard\\SecretGuard.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\SecretGuard\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\SecretGuard\\SecretGuard.psm1"]
+}

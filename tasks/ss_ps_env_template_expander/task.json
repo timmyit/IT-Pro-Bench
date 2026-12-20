@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_env_template_expander",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "easy",
+  "title": "Configuration Template Variable Expander with Defaults and Escaping",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nExpand-ConfigTemplate -Template <string> -Variables <hashtable> [-Strict]\nReturns [string] with placeholders expanded:\n- `${VAR}`: replaced with `$Variables['VAR']` (exact key lookup, case-sensitive or standard hashtable key). If missing or `$null`, replaced with empty string `''` unless `-Strict` is specified (in `-Strict` mode, throw a terminating error naming the missing variable).\n- `${VAR:-default}`: if `VAR` is missing, `$null`, or empty string `''`, replaced with `default` (even in `-Strict` mode!).\n- `$${LITERAL}`: escaped placeholder — must NOT be expanded and must render as literal `${LITERAL}`.\n- Single-pass expansion: expanded values containing `${OTHER}` must NOT be recursively re-expanded.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

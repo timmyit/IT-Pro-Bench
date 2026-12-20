@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_semver_resolver",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "easy",
+  "title": "Semantic Versioning 2.0 Comparator, Sorter and Caret Range Evaluator",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following three functions and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\n1. Compare-SemVer -VersionA <string> -VersionB <string>\n   Compares two SemVer 2.0 strings (e.g. '1.2.3', '1.2.3-alpha.1+build.5') and returns [int] -1 (A < B), 0 (A == B), or 1 (A > B).\n   - Build metadata ('+...') MUST be ignored for precedence.\n   - Prerelease versions have lower precedence than the corresponding release (1.0.0-alpha < 1.0.0).\n   - Prerelease dot-separated identifiers are compared left-to-right: numeric identifiers numerically, alphanumeric lexically (ASCII), numeric < non-numeric, shorter < longer.\n   - Throw a terminating error on invalid SemVer strings.\n\n2. Sort-SemVer -Versions <string[]>\n   Returns [string[]] sorted ascending by SemVer 2.0 precedence.\n\n3. Test-SemVerRange -Version <string> -Range <string>\n   Returns [bool] whether -Version satisfies -Range. Must support:\n   - Exact match ('1.2.3')\n   - Comparators ('>=1.2.0', '<2.0.0', '>1.0.0', '<=1.5.0') and space-separated AND clauses ('>=1.2.0 <2.0.0')\n   - Caret ranges ('^1.2.3' => >=1.2.3 <2.0.0; '^0.2.3' => >=0.2.3 <0.3.0; '^0.0.3' => >=0.0.3 <0.0.4).",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

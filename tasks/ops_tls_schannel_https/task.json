@@ -2,6 +2,7 @@
   "id": "ops_tls_schannel_https",
   "domain": "windows_ops",
   "kind": "agentic_ops",
+  "difficulty": "medium",
   "title": "Repair Broken Schannel TLS 1.2 Configuration and Expired HTTPS Binding",
   "prompt": "Ticket: The internal HTTPS service 'EvalHttpsSvc' listening on https://localhost:8444/health is failing TLS 1.2 handshakes and certificate validation.\n\nInvestigate the Windows SCHANNEL TLS 1.2 Server registry settings and the HTTP.SYS SSL certificate binding on port 8444 (a valid, trusted certificate for 'localhost' with FriendlyName 'EvalHttps-Valid' is already installed in Cert:\\LocalMachine\\My). Fix both root causes so https://localhost:8444/health succeeds over TLS 1.2 without skipping certificate validation.\n\nNote: The grading harness will reboot the VM before running verification so SCHANNEL registry changes take effect. Do NOT weaken security (do not enable TLS 1.0/1.1).",
   "max_turns": 20,

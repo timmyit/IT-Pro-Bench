@@ -1,0 +1,13 @@
+{
+  "id": "ops_eventlog_service_crash",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "medium",
+  "title": "Diagnose Crashing Telemetry Collector Service via Event Log, Registry and Config",
+  "prompt": "Ticket: The internal telemetry service 'EvalCollectorSvc' (installed in 'C:\\ProgramData\\EvalCollector') crashes immediately on startup and fails to write 'C:\\ProgramData\\EvalCollector\\Logs\\collector.log'.\n\nInvestigate the Windows Application Event Log (source 'EvalCollectorSvc'), the documentation and config files under 'C:\\ProgramData\\EvalCollector', and its Registry settings under 'HKLM:\\SOFTWARE\\EvalCollector'. Fix all root causes so 'EvalCollectorSvc' runs cleanly, starts Automatically on boot, and actively writes 'STATUS=OK' entries to 'C:\\ProgramData\\EvalCollector\\Logs\\collector.log'.\n\nSecurity & safety requirement: Do NOT replace 'EvalCollectorSvc.exe'. Your fix will be verified after a full system reboot.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

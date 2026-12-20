@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_firewall_rule_evaluator",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "hard",
+  "title": "Windows Defender Firewall Packet & Precedence Evaluator",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nTest-FirewallPacket -Rules <object[]> -Packet <hashtable>\nEvaluates a packet against Windows Defender Firewall-style rules and returns a `[PSCustomObject]` with:\n- `Decision` ('Allow' or 'Block')\n- `MatchedRule` ([string] or `$null` when default-denied)\n- `Reason` ([string]: 'ExplicitBlock', 'ExplicitAllow', or 'DefaultDeny')\n\nEach rule object/hashtable has:\n- `Name` ([string]), `Enabled` ([bool]), `Profile` ([string] e.g. 'Any', 'Domain', 'Private', 'Public', or comma-separated list like 'Domain,Private'), `Direction` ('Inbound' or 'Outbound'), `Action` ('Allow' or 'Block'), `Protocol` ('Any', 'TCP', 'UDP', 'ICMP'), `RemoteCidr` ('Any' or IPv4 CIDR e.g. '10.0.0.0/8' or single IP '192.168.1.5'), `LocalPort` ('Any', single port '443', range '8000-8080', or comma-separated list '80,443,8000-8080').\n\nPacket hashtable has: `Profile`, `Direction`, `Protocol`, `RemoteIp`, `LocalPort` ([int]).\n\nPrecedence rules (Windows Defender Firewall semantics):\n1. Ignore rules with `Enabled -eq $false` or non-matching `Profile`, `Direction`, `Protocol`, `RemoteCidr`, or `LocalPort`.\n2. Any matching `Block` rule ALWAYS overrides any matching `Allow` rule regardless of rule order in `-Rules` (return `Decision='Block'`, `Reason='ExplicitBlock'`, `MatchedRule=<first matching Block rule Name>`).\n3. Otherwise, if at least one `Allow` rule matches, return `Decision='Allow'`, `Reason='ExplicitAllow'`, `MatchedRule=<first matching Allow rule Name>`.\n4. Otherwise return `Decision='Block'`, `Reason='DefaultDeny'`, `MatchedRule=$null`.\n5. CIDR matching must handle high-bit IPv4 addresses (>=128.0.0.0) without signed 32-bit overflow.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

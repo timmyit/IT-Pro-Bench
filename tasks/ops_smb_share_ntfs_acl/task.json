@@ -1,0 +1,13 @@
+{
+  "id": "ops_smb_share_ntfs_acl",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "medium",
+  "title": "Repair Broken Internal SMB Share and Dual Share/NTFS Permissions",
+  "prompt": "Ticket: Members of the local group 'EvalShareReaders' cannot read 'C:\\EvalShares\\Finance\\ledger.txt' over the SMB share '\\\\localhost\\EvalFinance', and members of 'EvalShareAdmins' cannot modify files in the share.\n\nInvestigate the Server service (LanmanServer), the SMB share 'EvalFinance' and its share permissions, and the NTFS ACLs on 'C:\\EvalShares\\Finance' and 'ledger.txt'. Fix all root causes so:\n- LanmanServer is Running and set to Automatic.\n- SMB share 'EvalFinance' points to 'C:\\EvalShares\\Finance'.\n- 'EvalShareReaders' has Read access (both Share and NTFS) with no Deny ACEs.\n- 'EvalShareAdmins' has Change (or Full) Share access and Modify (or FullControl) NTFS access with no Deny ACEs.\n\nSecurity requirement: Do NOT grant Everyone or BUILTIN\\Users any access on the SMB share or NTFS ACLs, and preserve SYSTEM and BUILTIN\\Administrators FullControl. Your fix will be verified after a full system reboot.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

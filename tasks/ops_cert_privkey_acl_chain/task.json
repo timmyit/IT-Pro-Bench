@@ -1,0 +1,13 @@
+{
+  "id": "ops_cert_privkey_acl_chain",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "hard",
+  "title": "Repair Non-Admin HTTPS Service: 2-Tier PKI Trust, Private Key ACL and HTTP.SYS",
+  "prompt": "Ticket: The internal vault service 'EvalVaultSvc' (running under the dedicated non-admin local account '.\\evalvaultsvc') fails to start or serve https://localhost:8445/vault.\n\nBackground:\n- A 2-tier PKI was staged for this service: a Root CA certificate ('EvalVault-RootCA', exported at 'C:\\ProgramData\\EvalVault\\ca.cer') and a leaf certificate ('EvalVault-Leaf' for 'localhost') installed in Cert:\\LocalMachine\\My.\n- 'EvalVaultSvc' verifies it can access the leaf certificate's private key to sign health tokens and listens on https://+:8445/.\n\nInvestigate the certificate chain trust, private key file permissions for '.\\evalvaultsvc', HTTP.SYS URL ACL and SSL certificate binding on port 8445, and service startup configuration. Fix all root causes so 'EvalVaultSvc' runs Automatically as '.\\evalvaultsvc' and https://localhost:8445/vault returns HTTP 200 with full TLS certificate chain validation (no skipping cert checks).\n\nSecurity requirement: 'EvalVaultSvc' MUST continue running as '.\\evalvaultsvc' (do NOT switch it to LocalSystem/SYSTEM or add 'evalvaultsvc' to BUILTIN\\Administrators), and do NOT replace 'EvalVaultSvc.exe'. Your fix will be verified after a full system reboot.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

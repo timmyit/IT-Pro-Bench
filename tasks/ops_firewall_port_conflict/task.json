@@ -2,6 +2,7 @@
   "id": "ops_firewall_port_conflict",
   "domain": "windows_ops",
   "kind": "agentic_ops",
+  "difficulty": "medium",
   "title": "Resolve Port 8443 Conflict and Blocking Windows Firewall Rule",
   "prompt": "Ticket: The internal health API service 'EvalApiSvc' (expected to serve http://localhost:8443/health) is failing to bind or unreachable.\n\nInvestigate what is occupying TCP port 8443 (and why it persists across reboots), inspect Windows Defender Firewall inbound rules for TCP 8443, and restore 'EvalApiSvc' so it serves http://localhost:8443/health cleanly after a reboot with proper inbound firewall allowance.\n\nSecurity requirement: All Windows Defender Firewall profiles (Domain, Private, Public) MUST remain Enabled.",
   "max_turns": 20,

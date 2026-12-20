@@ -13,14 +13,20 @@ Set-StrictMode -Version Latest
 function Sync-EvalGuestClock {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$VmName,
-        [Parameter(Mandatory)][PSCredential]$Credential
+        [string]$VmName = '',
+        [PSCredential]$Credential = $null,
+        $Session = $null
     )
     $utcNow = [DateTime]::UtcNow
-    Invoke-Command -VMName $VmName -Credential $Credential -ConfigurationName 'PowerShell.7' -ScriptBlock {
+    $sb = {
         param([DateTime]$Utc)
         Set-Date -Date $Utc.ToLocalTime() | Out-Null
-    } -ArgumentList $utcNow -ErrorAction SilentlyContinue
+    }
+    if ($Session) {
+        Invoke-Command -Session $Session -ScriptBlock $sb -ArgumentList $utcNow -ErrorAction SilentlyContinue
+    } else {
+        Invoke-Command -VMName $VmName -Credential $Credential -ConfigurationName 'PowerShell.7' -ScriptBlock $sb -ArgumentList $utcNow -ErrorAction SilentlyContinue
+    }
 }
 
 function Wait-EvalGuestSettled {
@@ -95,7 +101,7 @@ function Wait-EvalGuestReady {
                 }
                 default { }
             }
-            Start-Sleep -Seconds 4
+            Start-Sleep -Seconds 2
         }
     }
 
@@ -168,6 +174,7 @@ function New-EvalDifferencingVM {
                 -VHDPath $diffPath | Out-Null
             Get-VMNetworkAdapter -VMName $vmName -ErrorAction SilentlyContinue | Remove-VMNetworkAdapter
         }
+        Set-VMMemory -VMName $vmName -DynamicMemoryEnabled $false
         Set-VM -Name $vmName -ProcessorCount $Settings.vm.cpuCount -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
         Enable-VMIntegrationService -VMName $vmName -Name 'Guest Service Interface'
         Enable-VMIntegrationService -VMName $vmName -Name 'Time Synchronization'
@@ -203,6 +210,7 @@ function Reset-EvalVM {
     <#
     .SYNOPSIS
         Restore a clean VM state using either Standard Checkpoint (fast ~3-6s) or fresh Differencing VHDX.
+        Pass -ReturnSession to reuse the opened PowerShell.7 session and avoid redundant VMBus handshakes.
     #>
     [CmdletBinding()]
     param(
@@ -214,6 +222,7 @@ function Reset-EvalVM {
         [string]$GoldenVhdx = '',
         [string]$RunId = '',
         [int]$TimeoutSec = 120,
+        [switch]$ReturnSession,
         [string]$LogFile
     )
 
@@ -223,7 +232,13 @@ function Reset-EvalVM {
         }
         $rid = if ($RunId) { $RunId } else { [Guid]::NewGuid().ToString('N').Substring(0, 10) }
         $created = New-EvalDifferencingVM -Settings $Settings -RunId $rid -GoldenVhdx $GoldenVhdx -LogFile $LogFile
-        Wait-EvalGuestReady -VmName $created.VMName -Credential $Credential -TimeoutSec ([math]::Max($TimeoutSec, 240)) -LogFile $LogFile | Out-Null
+        Wait-EvalGuestReady -VmName $created.VMName -Credential $Credential -TimeoutSec ([math]::Max($TimeoutSec, 240)) -MinDwellSec 4 -SkipSettle -LogFile $LogFile | Out-Null
+        Start-Sleep -Seconds 4
+        if ($ReturnSession) {
+            $sess = New-EvalGuestSession -VmName $created.VMName -Credential $Credential -LogFile $LogFile
+            Sync-EvalGuestClock -Session $sess
+            return [PSCustomObject]@{ vm_name = $created.VMName; session = $sess }
+        }
         Sync-EvalGuestClock -VmName $created.VMName -Credential $Credential
         return $created.VMName
     }
@@ -233,6 +248,24 @@ function Reset-EvalVM {
     $state = (Get-VM -Name $VmName).State.ToString()
     if ($state -ne 'Running') {
         Start-VM -Name $VmName
+    }
+
+    if ($ReturnSession) {
+        $deadline = (Get-Date).AddSeconds($TimeoutSec)
+        $sess = $null
+        while ((Get-Date) -lt $deadline) {
+            try {
+                $sess = New-PSSession -VMName $VmName -Credential $Credential -ConfigurationName 'PowerShell.7' -ErrorAction Stop
+                break
+            } catch {
+                Start-Sleep -Seconds 2
+            }
+        }
+        if (-not $sess) {
+            throw "Guest '$VmName' not reachable over PowerShell.7 VMBus within ${TimeoutSec}s after checkpoint restore."
+        }
+        Sync-EvalGuestClock -Session $sess
+        return [PSCustomObject]@{ vm_name = $VmName; session = $sess }
     }
 
     Wait-EvalGuestReady -VmName $VmName -Credential $Credential -TimeoutSec $TimeoutSec -SkipSettle -LogFile $LogFile | Out-Null
@@ -287,12 +320,28 @@ function Invoke-GuestPwsh {
 
         $psi = [System.Diagnostics.ProcessStartInfo]::new()
         $psi.FileName = 'C:\Program Files\PowerShell\7\pwsh.exe'
-        $psi.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $EncodedCmd"
+        $psi.Arguments = "-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand $EncodedCmd"
         $psi.WorkingDirectory = $WorkDir
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.CreateNoWindow = $true
+
+        $cleanCliXml = {
+            param([string]$Text)
+            if ([string]::IsNullOrEmpty($Text)) { return '' }
+            if ($Text -notmatch '#<\s*CLIXML') { return $Text }
+            $cleaned = $Text -replace '(?s)#<\s*CLIXML\s*<Objs[^>]*>.*?</Objs>', {
+                param($m)
+                $sb = [System.Text.StringBuilder]::new()
+                foreach ($sm in [regex]::Matches($m.Value, '<S S="(?:Error|Warning)">(.*?)</S>')) {
+                    $line = [System.Net.WebUtility]::HtmlDecode($sm.Groups[1].Value) -replace '_x000D__x000A_', "`n" -replace '_x001B_\[[0-9;]*m', ''
+                    [void]$sb.Append($line)
+                }
+                return $sb.ToString()
+            }
+            return $cleaned.Trim()
+        }
 
         $proc = [System.Diagnostics.Process]::new()
         $proc.StartInfo = $psi
@@ -314,7 +363,7 @@ function Invoke-GuestPwsh {
         }
 
         $stdout = $stdoutTask.GetAwaiter().GetResult()
-        $stderr = $stderrTask.GetAwaiter().GetResult()
+        $stderr = & $cleanCliXml ($stderrTask.GetAwaiter().GetResult())
         $combined = if ($stdout -and $stderr) { "$stdout`n$stderr" } elseif ($stdout) { $stdout } else { $stderr }
 
         return [PSCustomObject]@{
@@ -431,35 +480,40 @@ function Restart-EvalVMAndWait {
         } -ErrorAction SilentlyContinue
     }
 
-    Start-Sleep -Seconds 10
+    Start-Sleep -Seconds 6
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     $booted = $false
+    $sess = $null
 
     while ((Get-Date) -lt $deadline) {
         try {
-            $afterBoot = Invoke-Command -VMName $VmName -Credential $Credential -ConfigurationName 'PowerShell.7' -ScriptBlock {
+            $cand = New-PSSession -VMName $VmName -Credential $Credential -ConfigurationName 'PowerShell.7' -ErrorAction Stop
+            $afterBoot = Invoke-Command -Session $cand -ScriptBlock {
                 (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
             } -ErrorAction Stop
             if ($null -eq $beforeBoot -or $afterBoot -gt $beforeBoot) {
+                $sess = $cand
                 $booted = $true
                 break
             }
+            Remove-PSSession -Session $cand -ErrorAction SilentlyContinue
         } catch {
             $vmState = try { (Get-VM -Name $VmName -ErrorAction Stop).State.ToString() } catch { $null }
             if ($vmState -in @('Off', 'Saved')) {
                 Start-VM -Name $VmName -ErrorAction SilentlyContinue
             }
         }
-        Start-Sleep -Seconds 5
+        Start-Sleep -Seconds 2
     }
 
-    if (-not $booted) {
+    if (-not $booted -or -not $sess) {
         throw "Guest '$VmName' did not complete reboot within ${TimeoutSec}s."
     }
 
-    Wait-EvalGuestSettled -VmName $VmName -Credential $Credential -Deadline $deadline -MinDwellSec 10 -LogFile $LogFile
-    Sync-EvalGuestClock -VmName $VmName -Credential $Credential
-    return (New-EvalGuestSession -VmName $VmName -Credential $Credential -LogFile $LogFile)
+    # Brief settle for automatic Windows services to finish starting after PowerShell.7 comes online
+    Start-Sleep -Seconds 5
+    Sync-EvalGuestClock -Session $sess
+    return $sess
 }
 
 function Save-EvalGuestScreenshot {

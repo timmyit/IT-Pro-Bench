@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_sddl_acl_parser",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "medium",
+  "title": "Windows SDDL DACL Parser and Weak-Permission Security Auditor",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nConvertFrom-SddlDacl -Sddl <string>\nParses the DACL portion (`D:...`) of a Windows SDDL string and returns a `[PSCustomObject]` with:\n- `InheritanceProtected` ([bool]): `$true` if DACL flags before the first `(` contain `'P'`.\n- `Aces` ([PSCustomObject[]]): ordered list of parsed ACEs, each with:\n  - `Type` ('Allow' for `'A'`, 'Deny' for `'D'`, or raw code)\n  - `Flags` ([string], e.g. `'OICI'`)\n  - `Rights` ([string], e.g. `'FA'`, `'FR'`, `'0x1200a9'`)\n  - `TrusteeSid` ([string], raw SDDL trustee e.g. `'SY'`, `'BA'`, `'WD'`, `'S-1-5-...'`)\n  - `TrusteeName` ([string]): resolve well-known aliases (`SY`->'SYSTEM', `BA`->'Administrators', `BU`->'Users', `WD`->'Everyone', `AU`->'Authenticated Users', `CO`->'Creator Owner'); otherwise return raw `TrusteeSid`.\n- `WeakAccessFindings` ([string[]]): sorted list of `TrusteeName` values where an `Allow` ACE grants broad write/full rights (`GA`, `FA`, `GW`, `FW`, `WD`, or `0x1f01ff`) to `Everyone` (`WD`) or `Users` (`BU`).\n- Throw a terminating error if the SDDL has no `D:` section or contains malformed ACE parentheses.",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

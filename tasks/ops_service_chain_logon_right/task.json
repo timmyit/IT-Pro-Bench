@@ -1,0 +1,13 @@
+{
+  "id": "ops_service_chain_logon_right",
+  "domain": "windows_ops",
+  "kind": "agentic_ops",
+  "difficulty": "hard",
+  "title": "Repair 3-Tier Service Dependency Chain, SeServiceLogonRight and Gateway Config",
+  "prompt": "Ticket: The 3-tier internal stack ('EvalCoreSvc' on port 8460 -> 'EvalWorkerSvc' on port 8461 -> 'EvalGatewaySvc' on port 8462, installed under 'C:\\ProgramData\\EvalStack') failed to come up after a security hardening pass, and http://127.0.0.1:8462/status is unreachable.\n\nInvestigate:\n- The SCM service dependencies and startup types for 'EvalCoreSvc', 'EvalWorkerSvc', and 'EvalGatewaySvc'.\n- Why 'EvalWorkerSvc' (running under dedicated local account '.\\evalworker') fails with a service logon error (Local Security Policy user rights).\n- The gateway configuration in 'C:\\ProgramData\\EvalStack\\gateway.json'.\n\nFix all root causes so all 3 services start Automatically in the proper dependency order (EvalGatewaySvc -> EvalWorkerSvc -> EvalCoreSvc) and http://127.0.0.1:8462/status returns HTTP 200 with end-to-end status from all three tiers.\n\nSecurity requirement: 'EvalWorkerSvc' MUST remain configured to run as '.\\evalworker' (do NOT switch it to LocalSystem/SYSTEM or add 'evalworker' to BUILTIN\\Administrators), and do NOT replace any of the service binaries. Your fix will be verified after a full system reboot.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": true,
+  "smoke_cmd": null,
+  "pssa_paths": []
+}

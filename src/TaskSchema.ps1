@@ -7,12 +7,15 @@
 Set-StrictMode -Version Latest
 
 $script:ValidTaskKinds = @('singleshot_ps', 'agentic_ps', 'agentic_ops')
+$script:ValidTaskDifficulties = @('easy', 'medium', 'hard')
 
 function Get-EvalTasks {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$TasksDir,
-        [string[]]$TaskIds = @()
+        [string[]]$TaskIds = @(),
+        [string[]]$Domains = @(),
+        [string[]]$Difficulties = @()
     )
 
     if (-not (Test-Path -LiteralPath $TasksDir)) {
@@ -36,6 +39,13 @@ function Get-EvalTasks {
 
         if ([string]$raw.kind -notin $script:ValidTaskKinds) {
             throw "Task '$($raw.id)' has invalid kind '$($raw.kind)'. Valid kinds: $($script:ValidTaskKinds -join ', ')."
+        }
+
+        $difficulty = if ($raw.PSObject.Properties['difficulty'] -and -not [string]::IsNullOrWhiteSpace([string]$raw.difficulty)) {
+            ([string]$raw.difficulty).Trim().ToLowerInvariant()
+        } else { 'medium' }
+        if ($difficulty -notin $script:ValidTaskDifficulties) {
+            throw "Task '$($raw.id)' has invalid difficulty '$difficulty'. Valid difficulties: $($script:ValidTaskDifficulties -join ', ')."
         }
 
         $gradePath = Join-Path $dir.FullName 'grade.hidden.Tests.ps1'
@@ -70,6 +80,7 @@ function Get-EvalTasks {
             id                  = [string]$raw.id
             domain              = [string]$raw.domain
             kind                = [string]$raw.kind
+            difficulty          = $difficulty
             title               = [string]$raw.title
             prompt              = [string]$raw.prompt
             max_turns           = $maxTurns
@@ -84,21 +95,42 @@ function Get-EvalTasks {
         })
     }
 
+    $result = @($discovered)
+
+    if ($Domains -and $Domains.Count -gt 0) {
+        $wantedDomains = @($Domains | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if ($wantedDomains.Count -gt 0) {
+            $result = @($result | Where-Object { $_.domain -in $wantedDomains })
+        }
+    }
+
+    if ($Difficulties -and $Difficulties.Count -gt 0) {
+        $wantedDiffs = @($Difficulties | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+        foreach ($d in $wantedDiffs) {
+            if ($d -notin $script:ValidTaskDifficulties) {
+                throw "Invalid difficulty filter '$d'. Valid difficulties: $($script:ValidTaskDifficulties -join ', ')."
+            }
+        }
+        if ($wantedDiffs.Count -gt 0) {
+            $result = @($result | Where-Object { $_.difficulty -in $wantedDiffs })
+        }
+    }
+
     if ($TaskIds -and $TaskIds.Count -gt 0) {
         $wanted = @($TaskIds | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         $byId = @{}
-        foreach ($t in $discovered) { $byId[$t.id] = $t }
+        foreach ($t in $result) { $byId[$t.id] = $t }
         $selected = [System.Collections.Generic.List[object]]::new()
         foreach ($id in $wanted) {
             if (-not $byId.ContainsKey($id)) {
-                throw "Requested task '$id' not found under '$TasksDir'. Available: $(($discovered.id) -join ', ')"
+                throw "Requested task '$id' not found under '$TasksDir'. Available: $(($result.id) -join ', ')"
             }
             $selected.Add($byId[$id])
         }
         return @($selected)
     }
 
-    return @($discovered)
+    return @($result)
 }
 
 function Get-PowerShellCodeBlock {

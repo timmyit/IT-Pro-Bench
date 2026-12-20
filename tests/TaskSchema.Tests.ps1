@@ -21,9 +21,45 @@ Describe 'TaskSchema' {
             $tasks = Get-EvalTasks -TasksDir $root
             $tasks.Count | Should -Be 1
             $tasks[0].id | Should -Be 'ss_demo'
+            $tasks[0].difficulty | Should -Be 'medium'
             $tasks[0].max_turns | Should -Be 1
             $tasks[0].reboot_before_grade | Should -BeFalse
             $tasks[0].setup_path | Should -BeNullOrEmpty
+        }
+
+        It 'validates difficulty and filters by -Domains and -Difficulties' {
+            $root = Join-Path $TestDrive 'tasks_diff'
+            foreach ($spec in @(
+                @{ id = 't_easy'; domain = 'windows_ops'; kind = 'agentic_ops'; difficulty = 'easy' }
+                @{ id = 't_hard'; domain = 'windows_ops'; kind = 'agentic_ops'; difficulty = 'hard' }
+                @{ id = 't_ps';   domain = 'ps_agentic';  kind = 'agentic_ps';  difficulty = 'hard' }
+            )) {
+                $d = Join-Path $root $spec.id
+                New-Item -ItemType Directory -Path $d -Force | Out-Null
+                @{
+                    id = $spec.id; domain = $spec.domain; kind = $spec.kind
+                    difficulty = $spec.difficulty; title = $spec.id; prompt = 'Do it.'
+                } | ConvertTo-Json | Set-Content (Join-Path $d 'task.json') -Encoding utf8
+                Set-Content (Join-Path $d 'grade.hidden.Tests.ps1') '' -Encoding utf8
+            }
+
+            @(Get-EvalTasks -TasksDir $root -Difficulties @('hard')).Count | Should -Be 2
+            $filtered = @(Get-EvalTasks -TasksDir $root -Domains @('windows_ops') -Difficulties @('hard'))
+            $filtered.Count | Should -Be 1
+            $filtered[0].id | Should -Be 't_hard'
+        }
+
+        It 'throws on invalid difficulty' {
+            $root = Join-Path $TestDrive 'tasks_bad_diff'
+            $t1 = Join-Path $root 'bad_d'
+            New-Item -ItemType Directory -Path $t1 -Force | Out-Null
+            @{
+                id = 'bad_d'; domain = 'windows_ops'; kind = 'agentic_ops'
+                difficulty = 'impossible'; title = 'Bad'; prompt = 'Fix it.'
+            } | ConvertTo-Json | Set-Content (Join-Path $t1 'task.json') -Encoding utf8
+            Set-Content (Join-Path $t1 'grade.hidden.Tests.ps1') '' -Encoding utf8
+
+            { Get-EvalTasks -TasksDir $root } | Should -Throw '*invalid difficulty*'
         }
 
         It 'throws on missing grade.hidden.Tests.ps1' {

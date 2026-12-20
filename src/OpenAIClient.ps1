@@ -55,7 +55,7 @@ function ConvertFrom-SseStreamLines {
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Lines
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines
     )
 
     $contentSb = [System.Text.StringBuilder]::new()

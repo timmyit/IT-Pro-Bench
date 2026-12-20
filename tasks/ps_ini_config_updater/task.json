@@ -1,0 +1,13 @@
+{
+  "id": "ps_ini_config_updater",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "easy",
+  "title": "Fix Comment-Preserving INI Config Updater with ShouldProcess",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\IniUpdater (IniUpdater.psm1 and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes when updating an existing key, but production runs fail with these bugs in IniUpdater.psm1:\n1. Updating a key strips comments (lines starting with ';' or '#') and drops unrelated sections.\n2. Calling Set-IniValue for a section or key that does not yet exist fails to append it cleanly.\n3. Calling Set-IniValue -WhatIf still modifies the file instead of honoring ShouldProcess.\n4. Re-running Set-IniValue with the exact same value still rewrites the file (must return Changed=$false and avoid unnecessary writes).\n\nFix all bugs in C:\\work\\IniUpdater\\IniUpdater.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 20,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\IniUpdater\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\IniUpdater\\IniUpdater.psm1"]
+}

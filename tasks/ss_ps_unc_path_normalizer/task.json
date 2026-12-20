@@ -1,0 +1,13 @@
+{
+  "id": "ss_ps_unc_path_normalizer",
+  "domain": "ps_singleshot",
+  "kind": "singleshot_ps",
+  "difficulty": "easy",
+  "title": "Windows UNC Path Normalizer and Share-Root Traversal Guard",
+  "prompt": "Write a single self-contained PowerShell 7 script (staged as C:\\work\\solution.ps1) that defines the following function and passes Set-StrictMode -Version Latest with zero PSScriptAnalyzer Error findings:\n\nConvertTo-NormalizedUncPath -Path <string>\nReturns a canonical Windows UNC path string (`\\\\server\\share\\...`):\n- Must validate that -Path starts with `\\\\` (or `//`) followed by non-empty server and share names; throw a terminating error for local paths (`C:\\...`), missing share (`\\\\server`), or empty input.\n- Convert forward slashes `/` to backslashes `\\` and collapse duplicate slashes inside the path.\n- Lowercase `server` and `share` names while preserving case of subpath segments.\n- Resolve `.` and `..` segments cleanly. If `..` attempts to traverse above the `\\\\server\\share` root, throw a terminating error (security traversal guard).\n- Remove trailing backslashes (e.g. `\\\\srv\\share\\` -> `\\\\srv\\share`).",
+  "max_turns": 1,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": null,
+  "pssa_paths": ["C:\\work\\solution.ps1"]
+}

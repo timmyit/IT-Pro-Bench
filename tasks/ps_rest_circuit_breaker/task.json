@@ -1,0 +1,13 @@
+{
+  "id": "ps_rest_circuit_breaker",
+  "domain": "ps_agentic",
+  "kind": "agentic_ps",
+  "difficulty": "hard",
+  "title": "Fix Resilient REST Client with Circuit Breaker, Backoff and Idempotency-Key",
+  "prompt": "A starter PowerShell module is staged at C:\\work\\ResilientClient (ResilientClient.psm1, MockApi.psm1, and Tests\\Smoke.Tests.ps1).\n\nThe visible smoke test passes on a healthy HTTP 200 GET, but production runs fail with these bugs in ResilientClient.psm1:\n1. Transient retries: HTTP 500/503 and 429 responses are not retried (must retry up to -MaxRetries times with short backoff; honor Retry-After on 429).\n2. Non-retryable 4xx: Client errors (HTTP 400/404) must fail immediately with 0 retries (do NOT retry 400/404).\n3. Circuit breaker: Create and track breaker state in New-CircuitBreaker / Invoke-ResilientRequest — after FailureThreshold consecutive terminal failures, the circuit trips Open and fails fast (throwing an error containing 'CircuitOpen' without sending an HTTP request to the server) until CooldownMs elapses, then transitions to HalfOpen and closes on success.\n4. Idempotent POST retries: Retrying a POST request must include a consistent 'Idempotency-Key' header across all retry attempts for the same call so the server applies the mutation at most once.\n\nFix all bugs in C:\\work\\ResilientClient\\ResilientClient.psm1, keep Tests\\Smoke.Tests.ps1 passing, and ensure zero PSScriptAnalyzer Error findings.",
+  "max_turns": 25,
+  "command_timeout_s": 45,
+  "reboot_before_grade": false,
+  "smoke_cmd": "Invoke-Pester -Path C:\\work\\ResilientClient\\Tests\\Smoke.Tests.ps1 -CI",
+  "pssa_paths": ["C:\\work\\ResilientClient\\ResilientClient.psm1"]
+}
