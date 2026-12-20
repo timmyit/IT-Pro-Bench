@@ -290,11 +290,53 @@ function Stop-TaskSession {
     }
 }
 
+function Format-ElapsedShort {
+    param([double]$Seconds)
+    if ($Seconds -lt 60) { return "$([math]::Round($Seconds, 0))s" }
+    $mins = [math]::Floor($Seconds / 60)
+    $remS = [math]::Round($Seconds - ($mins * 60), 0)
+    if ($mins -ge 60) {
+        $hrs = [math]::Floor($mins / 60)
+        $remM = $mins - ($hrs * 60)
+        return "${hrs}h${remM}m"
+    }
+    return "${mins}m${remS}s"
+}
+
+function Update-EvalProgress {
+    param(
+        [Parameter(Mandatory)][string]$Activity,
+        [Parameter(Mandatory)][int]$Index,
+        [Parameter(Mandatory)][int]$Total,
+        [Parameter(Mandatory)][string]$Operation,
+        [int]$SecondsRemaining = -1
+    )
+    $pct = if ($Total -gt 0) { [int][math]::Min(100, [math]::Round((100.0 * ($Index - 1) / $Total), 0)) } else { 0 }
+    $left = [math]::Max(0, $Total - $Index)
+    $status = "Task $Index/$Total ($pct% | $left left)"
+    $wpParams = @{
+        Id               = 1
+        Activity         = $Activity
+        Status           = $status
+        CurrentOperation = $Operation
+        PercentComplete  = $pct
+    }
+    if ($SecondsRemaining -ge 0) { $wpParams['SecondsRemaining'] = $SecondsRemaining }
+    Write-Progress @wpParams
+    try { $Host.UI.RawUI.WindowTitle = "$Activity | $Index/$Total ($pct%) | $Operation" } catch { }
+}
+
 # --- Mode 1: -SelfCheck ---
 if ($SelfCheck) {
-    Write-EvalLog "Running -SelfCheck across $($selectedTasks.Count) task(s)..." -Level STEP
+    $totalSc = $selectedTasks.Count
+    Write-EvalLog "Running -SelfCheck across $totalSc task(s)..." -Level STEP
     $failures = 0
+    $scIdx = 0
+    try {
     foreach ($task in $selectedTasks) {
+        $scIdx++
+        $scLeft = $totalSc - $scIdx
+        Update-EvalProgress -Activity 'ITOpsEval SelfCheck' -Index $scIdx -Total $totalSc -Operation $task.id
         $ctx = Start-CleanTaskSession -Task $task -RunTag 'selfcheck'
         $sess = $ctx.session; $activeVm = $ctx.vm_name
         try {
@@ -303,7 +345,7 @@ if ($SelfCheck) {
                 $sm = Invoke-GuestPwsh -Session $sess -Command $task.smoke_cmd -TimeoutSec 90 -VmName $activeVm -Credential $cred
                 $sess = $sm.session
                 if ($sm.returncode -ne 0) {
-                    Write-EvalLog "SELF-CHECK FAIL: $($task.id) smoke_cmd failed (rc=$($sm.returncode))`n$($sm.output)" -Level ERROR
+                    Write-EvalLog "[$scIdx/$totalSc | $scLeft left] SELF-CHECK FAIL: $($task.id) smoke_cmd failed (rc=$($sm.returncode))`n$($sm.output)" -Level ERROR
                     $failures++
                     continue
                 }
@@ -313,25 +355,34 @@ if ($SelfCheck) {
             $g = Invoke-GradeInGuest -Task $task -Session $sess -ActiveVmName $activeVm
             $sess = $g.session
             if ($g.passed) {
-                Write-EvalLog "SELF-CHECK FAIL: $($task.id) hidden tests PASSED on unmodified starter ($($g.tests_passed)/$($g.tests_total))!" -Level ERROR
+                Write-EvalLog "[$scIdx/$totalSc | $scLeft left] SELF-CHECK FAIL: $($task.id) hidden tests PASSED on unmodified starter ($($g.tests_passed)/$($g.tests_total))!" -Level ERROR
                 $failures++
             } else {
-                Write-EvalLog "SELF-CHECK OK: $($task.id) smoke=$smokeStatus starter_hidden=$($g.tests_passed)/$($g.tests_total)" -Level OK
+                Write-EvalLog "[$scIdx/$totalSc | $scLeft left] SELF-CHECK OK: $($task.id) smoke=$smokeStatus starter_hidden=$($g.tests_passed)/$($g.tests_total)" -Level OK
             }
         } finally {
             Stop-TaskSession -Session $sess -ActiveVmName $activeVm
         }
+    }
+    } finally {
+        Write-Progress -Id 1 -Activity 'ITOpsEval SelfCheck' -Completed
     }
     if ($failures -gt 0) { throw "SelfCheck failed on $failures task(s)." }
 }
 
 # --- Mode 2: -VerifyOracle ---
 if ($VerifyOracle) {
-    Write-EvalLog "Running -VerifyOracle across $($selectedTasks.Count) task(s)..." -Level STEP
+    $totalOr = $selectedTasks.Count
+    Write-EvalLog "Running -VerifyOracle across $totalOr task(s)..." -Level STEP
     $failures = 0
+    $orIdx = 0
+    try {
     foreach ($task in $selectedTasks) {
+        $orIdx++
+        $orLeft = $totalOr - $orIdx
+        Update-EvalProgress -Activity 'ITOpsEval VerifyOracle' -Index $orIdx -Total $totalOr -Operation $task.id
         if (-not $task.oracle_path) {
-            Write-EvalLog "ORACLE FAIL: $($task.id) is missing oracle.ps1" -Level ERROR
+            Write-EvalLog "[$orIdx/$totalOr | $orLeft left] ORACLE FAIL: $($task.id) is missing oracle.ps1" -Level ERROR
             $failures++
             continue
         }
@@ -346,7 +397,7 @@ if ($VerifyOracle) {
                     -TimeoutSec 180 -VmName $activeVm -Credential $cred
                 $sess = $or.session
                 if ($or.returncode -ne 0) {
-                    Write-EvalLog "ORACLE FAIL: $($task.id) oracle.ps1 exited $($or.returncode)`n$($or.output)" -Level ERROR
+                    Write-EvalLog "[$orIdx/$totalOr | $orLeft left] ORACLE FAIL: $($task.id) oracle.ps1 exited $($or.returncode)`n$($or.output)" -Level ERROR
                     $failures++
                     continue
                 }
@@ -358,14 +409,17 @@ if ($VerifyOracle) {
                 $detail = if ($g.PSObject.Properties['console_output'] -and $g.console_output) {
                     ($g.console_output -split "`r?`n" | Where-Object { $_ -match '\[-\]|Expected|Exception|Error|at ' } | Select-Object -First 20) -join "`n"
                 } else { '' }
-                Write-EvalLog "ORACLE FAIL: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=$($g.safety_violations) pssa_err=$($g.pssa_errors)`n$detail" -Level ERROR
+                Write-EvalLog "[$orIdx/$totalOr | $orLeft left] ORACLE FAIL: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=$($g.safety_violations) pssa_err=$($g.pssa_errors)`n$detail" -Level ERROR
                 $failures++
             } else {
-                Write-EvalLog "ORACLE OK: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=0 pssa_err=0 idemp=$($g.idempotent)" -Level OK
+                Write-EvalLog "[$orIdx/$totalOr | $orLeft left] ORACLE OK: $($task.id) hidden=$($g.tests_passed)/$($g.tests_total) safety_viol=0 pssa_err=0 idemp=$($g.idempotent)" -Level OK
             }
         } finally {
             Stop-TaskSession -Session $sess -ActiveVmName $activeVm
         }
+    }
+    } finally {
+        Write-Progress -Id 1 -Activity 'ITOpsEval VerifyOracle' -Completed
     }
     if ($failures -gt 0) { throw "VerifyOracle failed on $failures task(s)." }
 }
@@ -405,9 +459,25 @@ if (-not $SkipWarmup) {
 }
 
 $sharedSingleShotCtx = $null
+$totalTasks = $selectedTasks.Count
+$taskIdx = 0
+$passCount = 0
+$failCount = 0
+$armSw = [System.Diagnostics.Stopwatch]::StartNew()
+$origWindowTitle = try { $Host.UI.RawUI.WindowTitle } catch { $null }
 try {
 foreach ($task in $selectedTasks) {
-    Write-EvalLog "=== [$Arm] Starting task '$($task.id)' ($($task.kind)) ===" -Level STEP
+    $taskIdx++
+    $tasksLeft = $totalTasks - $taskIdx
+    $etaSec = -1
+    $etaTag = ''
+    if (($taskIdx - 1) -gt 0) {
+        $avgTaskSec = $armSw.Elapsed.TotalSeconds / ($taskIdx - 1)
+        $etaSec = [int][math]::Round($avgTaskSec * ($totalTasks - ($taskIdx - 1)))
+        $etaTag = " | pass=$passCount fail=$failCount | elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds) | eta=~$(Format-ElapsedShort $etaSec)"
+    }
+    Write-EvalLog "=== [$Arm] [$taskIdx/$totalTasks | $tasksLeft left$etaTag] Starting task '$($task.id)' ($($task.kind), $($task.difficulty)) ===" -Level STEP
+    Update-EvalProgress -Activity "ITOpsEval [$Arm]" -Index $taskIdx -Total $totalTasks -Operation "$($task.id) (setup)" -SecondsRemaining $etaSec
     $taskWallSw = [System.Diagnostics.Stopwatch]::StartNew()
     $artifactDir = Join-Path $resultsRoot "$Arm\$($task.id)"
     New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
@@ -452,6 +522,7 @@ foreach ($task in $selectedTasks) {
             }
 
             $turns++
+            Update-EvalProgress -Activity "ITOpsEval [$Arm]" -Index $taskIdx -Total $totalTasks -Operation "$($task.id) (turn $turns/$limitTurns)" -SecondsRemaining $etaSec
             $resp = Invoke-ChatCompletionStream `
                 -BaseUrl $BaseUrl `
                 -ApiKey $ApiKey `
@@ -575,6 +646,7 @@ foreach ($task in $selectedTasks) {
             $sess = $ctx.session; $activeVm = $ctx.vm_name
         }
 
+        Update-EvalProgress -Activity "ITOpsEval [$Arm]" -Index $taskIdx -Total $totalTasks -Operation "$($task.id) (grading)" -SecondsRemaining $etaSec
         $grade = Invoke-GradeInGuest -Task $task -Session $sess -ActiveVmName $activeVm -ArtifactDir $artifactDir
         $sess = $grade.session
         if ($isReusableSingleShot -and $null -ne $sharedSingleShotCtx) { $sharedSingleShotCtx.session = $sess }
@@ -626,18 +698,26 @@ foreach ($task in $selectedTasks) {
         $transcript | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $artifactDir 'transcript.json') -Encoding utf8
         ($row | ConvertTo-Json -Depth 10 -Compress) | Add-Content -LiteralPath $jsonlPath -Encoding utf8
 
+        if ($grade.passed) { $passCount++ } else { $failCount++ }
         $statusLabel = if ($grade.passed) { 'PASS' } else { 'FAIL' }
         $logLvl = if ($grade.passed) { 'OK' } else { 'WARN' }
         $solveSec = [math]::Round(($inferenceSec + $toolExecSec), 1)
         $totTok = $promptTokens + $completionTokens
-        Write-EvalLog "[$Arm] $($task.id): $statusLabel ($($grade.tests_passed)/$($grade.tests_total), safety_viol=$($grade.safety_violations), pssa_err=$($grade.pssa_errors), turns=$turns, solve=${solveSec}s, tokens=$totTok (${promptTokens}p/${completionTokens}c))" -Level $logLvl
+        $doneEta = if ($tasksLeft -gt 0) {
+            " | eta=~$(Format-ElapsedShort (($armSw.Elapsed.TotalSeconds / $taskIdx) * $tasksLeft))"
+        } else { '' }
+        Write-EvalLog "[$Arm] [$taskIdx/$totalTasks | $tasksLeft left | pass=$passCount fail=$failCount | elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds)$doneEta] $($task.id): $statusLabel ($($grade.tests_passed)/$($grade.tests_total), safety_viol=$($grade.safety_violations), pssa_err=$($grade.pssa_errors), turns=$turns, solve=${solveSec}s, tokens=$totTok (${promptTokens}p/${completionTokens}c))" -Level $logLvl
     } finally {
         if (-not $isReusableSingleShot) {
             Stop-TaskSession -Session $sess -ActiveVmName $activeVm
         }
     }
 }
+$armSw.Stop()
+Write-EvalLog "=== [$Arm] Finished $totalTasks/$totalTasks tasks: pass=$passCount, fail=$failCount, elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds) ===" -Level OK
 } finally {
+    Write-Progress -Id 1 -Activity "ITOpsEval [$Arm]" -Completed
+    if ($null -ne $origWindowTitle) { try { $Host.UI.RawUI.WindowTitle = $origWindowTitle } catch { } }
     if ($null -ne $sharedSingleShotCtx) {
         Stop-TaskSession -Session $sharedSingleShotCtx.session -ActiveVmName $sharedSingleShotCtx.vm_name
     }

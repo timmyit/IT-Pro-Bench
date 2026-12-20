@@ -244,7 +244,14 @@ function Reset-EvalVM {
     }
 
     # Standard Checkpoint restore (use string names for Hyper-V WinPS compatibility in pwsh 7)
-    Restore-VMSnapshot -VMName $VmName -Name $SnapshotName -Confirm:$false
+    try {
+        Restore-VMSnapshot -VMName $VmName -Name $SnapshotName -Confirm:$false -ErrorAction Stop
+    } catch {
+        Write-EvalLog "Restore-VMSnapshot failed on '$VmName' ($($_.Exception.Message)) — forcing VM off and retrying..." -Level WARN -LogFile $LogFile
+        Stop-VM -Name $VmName -TurnOff -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+        Restore-VMSnapshot -VMName $VmName -Name $SnapshotName -Confirm:$false -ErrorAction Stop
+    }
     $state = (Get-VM -Name $VmName).State.ToString()
     if ($state -ne 'Running') {
         Start-VM -Name $VmName

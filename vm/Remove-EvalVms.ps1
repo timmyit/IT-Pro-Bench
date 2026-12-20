@@ -37,13 +37,17 @@ foreach ($vm in $vms) {
     Write-EvalLog "Removed VM '$($vm.Name)' and its differencing disk." -Level OK
 }
 
-# Sweep orphaned differencing disks
+# Sweep orphaned differencing disks (walk full VHD parent chain so checkpoint parent VHDXs are never deleted)
 $diskDir = $settings.vm.differencingDiskDir
 if ($diskDir -and (Test-Path -LiteralPath $diskDir)) {
     $attached = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($v in (Get-VM -ErrorAction SilentlyContinue)) {
         foreach ($p in (Get-VMHardDiskDrive -VMName $v.Name -ErrorAction SilentlyContinue).Path) {
-            if ($p) { [void]$attached.Add($p) }
+            $cur = $p
+            while ($cur -and (Test-Path -LiteralPath $cur)) {
+                if (-not $attached.Add($cur)) { break }
+                $cur = try { (Get-VHD -Path $cur -ErrorAction Stop).ParentPath } catch { $null }
+            }
         }
     }
     foreach ($f in (Get-ChildItem -LiteralPath $diskDir -Filter '*.vhdx' -File -ErrorAction SilentlyContinue)) {
