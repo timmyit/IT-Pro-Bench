@@ -203,6 +203,52 @@ function ConvertFrom-SseStreamLines {
     }
 }
 
+function ConvertTo-SafeToolCallsForHistory {
+    <#
+    .SYNOPSIS
+        Clone tool_calls for conversation history, wrapping any malformed function.arguments in valid JSON
+        so strict OpenAI-compatible servers (e.g. Radiance) do not reject the next turn with HTTP 400.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$ToolCalls
+    )
+
+    $safe = [System.Collections.Generic.List[object]]::new()
+    foreach ($tc in $ToolCalls) {
+        $rawArgs = if ($tc['function'] -and $null -ne $tc['function']['arguments']) {
+            [string]$tc['function']['arguments']
+        } else { '' }
+
+        $validJson = $false
+        if (-not [string]::IsNullOrWhiteSpace($rawArgs)) {
+            try {
+                $doc = [System.Text.Json.JsonDocument]::Parse($rawArgs)
+                $validJson = ($doc.RootElement.ValueKind -eq [System.Text.Json.JsonValueKind]::Object)
+                $doc.Dispose()
+            } catch {
+                $validJson = $false
+            }
+        }
+
+        $safeArgs = if ($validJson) {
+            $rawArgs
+        } else {
+            (@{ _malformed_arguments = $rawArgs } | ConvertTo-Json -Compress)
+        }
+
+        $safe.Add([ordered]@{
+            id       = [string]$tc['id']
+            type     = [string]$tc['type']
+            function = [ordered]@{
+                name      = [string]$tc['function']['name']
+                arguments = $safeArgs
+            }
+        })
+    }
+    return @($safe)
+}
+
 function Invoke-ChatCompletionStream {
     <#
     .SYNOPSIS

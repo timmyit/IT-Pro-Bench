@@ -179,7 +179,7 @@ function ConvertFrom-PesterGradeReport {
         $Report
     }
 
-    $tests = if ($obj.PSObject.Properties['tests'] -and $null -ne $obj.tests) { @($obj.tests) } else { @() }
+    $tests = @(if ($obj -and $obj.PSObject.Properties['tests'] -and $null -ne $obj.tests) { $obj.tests })
     $testsTotal = if ($obj.PSObject.Properties['total'] -and $null -ne $obj.total) { [int]$obj.total } else { $tests.Count }
     $testsPassed = if ($obj.PSObject.Properties['passed'] -and $null -ne $obj.passed) {
         [int]$obj.passed

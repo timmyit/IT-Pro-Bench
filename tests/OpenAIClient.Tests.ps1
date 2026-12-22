@@ -70,6 +70,21 @@ Describe 'OpenAIClient SSE Parser & Request Builder' {
         $b2.Contains('stream_options') | Should -BeFalse
     }
 
+    It 'sanitizes malformed tool_calls arguments for message history without mutating originals' {
+        $orig = @(
+            [ordered]@{ id = 'c1'; type = 'function'; function = [ordered]@{ name = 'pwsh'; arguments = '{"command":"Get-Date"}' } }
+            [ordered]@{ id = 'c2'; type = 'function'; function = [ordered]@{ name = 'pwsh'; arguments = '{"command":"C:\broken\path' } }
+            [ordered]@{ id = 'c3'; type = 'function'; function = [ordered]@{ name = 'pwsh'; arguments = '' } }
+        )
+
+        $safe = @(ConvertTo-SafeToolCallsForHistory -ToolCalls $orig)
+        $safe.Count | Should -Be 3
+        $safe[0].function.arguments | Should -Be '{"command":"Get-Date"}'
+        { [System.Text.Json.JsonDocument]::Parse($safe[1].function.arguments).Dispose() } | Should -Not -Throw
+        { [System.Text.Json.JsonDocument]::Parse($safe[2].function.arguments).Dispose() } | Should -Not -Throw
+        $orig[1].function.arguments | Should -Be '{"command":"C:\broken\path'
+    }
+
     It 'returns ok=$false and finish_reason=error on HTTP 500 from a local listener' {
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
         $listener.Start()

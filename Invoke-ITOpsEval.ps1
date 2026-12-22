@@ -15,6 +15,7 @@ param(
     [string]$Model = '',
     [string]$ReasoningEffort = '',
     [Nullable[double]]$Temperature = 0.0,
+    [switch]$UseModelDefaults,
     [int]$MaxTokens = 16384,
     [switch]$UseMaxCompletionTokens,
     [string[]]$Tasks = @(),
@@ -42,6 +43,15 @@ $ErrorActionPreference = 'Stop'
 
 $settings = Get-EvalSettings
 $cred = Get-EvalGuestCredential -Settings $settings
+
+# Normalize model-default reasoning/sampling options
+$apiReasoningEffort = if ($UseModelDefaults -or [string]::IsNullOrWhiteSpace($ReasoningEffort) -or $ReasoningEffort.Trim() -ieq 'default') {
+    ''
+} else {
+    $ReasoningEffort.Trim()
+}
+$recordedReasoningEffort = if ($apiReasoningEffort) { $apiReasoningEffort } else { 'default' }
+$apiTemperature = if ($UseModelDefaults) { $null } else { $Temperature }
 
 if ([string]::IsNullOrWhiteSpace($VmName)) { $VmName = $settings.vm.checkpointVmName }
 if ([string]::IsNullOrWhiteSpace($SnapshotName)) { $SnapshotName = $settings.vm.snapshotName }
@@ -529,10 +539,10 @@ foreach ($task in $selectedTasks) {
                 -Model $Model `
                 -Messages $messages.ToArray() `
                 -Tools $tools `
-                -Temperature $Temperature `
+                -Temperature $apiTemperature `
                 -MaxTokens $MaxTokens `
                 -UseMaxCompletionTokens:$UseMaxCompletionTokens `
-                -ReasoningEffort $ReasoningEffort
+                -ReasoningEffort $apiReasoningEffort
 
             $inferenceSec += [double]$resp.wall_s
             if ($null -ne $resp.ttft_s) { $ttftSamples.Add([double]$resp.ttft_s) }
@@ -585,7 +595,7 @@ foreach ($task in $selectedTasks) {
 
             $assistantMsg = [ordered]@{ role = 'assistant'; content = $resp.content }
             if ($resp.tool_calls.Count -gt 0) {
-                $assistantMsg['tool_calls'] = $resp.tool_calls
+                $assistantMsg['tool_calls'] = @(ConvertTo-SafeToolCallsForHistory -ToolCalls $resp.tool_calls)
             }
             $messages.Add($assistantMsg)
 
@@ -665,8 +675,8 @@ foreach ($task in $selectedTasks) {
             arm               = $Arm
             model             = $Model
             base_url          = $BaseUrl
-            reasoning_effort  = $ReasoningEffort
-            temperature       = $Temperature
+            reasoning_effort  = $recordedReasoningEffort
+            temperature       = $apiTemperature
             max_tokens        = $MaxTokens
             reset_mode        = $ResetMode
             reboot_skipped    = [bool]($SkipReboot -and $task.reboot_before_grade)

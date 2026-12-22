@@ -165,6 +165,10 @@ function Get-Answer {
 
             $pssaFail = @{ passed = 1; failed = 0; total = 1; tests = @(@{ name = 'a'; result = 'Passed'; tags = @() }) } | ConvertTo-Json -Depth 4
             (ConvertFrom-PesterGradeReport -Report $pssaFail -PssaErrors 1).passed | Should -BeFalse
+
+            $timedOut = ConvertFrom-PesterGradeReport -Report '{}' -GradeRc 124
+            $timedOut.passed | Should -BeFalse
+            $timedOut.tests_total | Should -Be 0
         }
     }
 }

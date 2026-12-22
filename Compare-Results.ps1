@@ -54,6 +54,19 @@ function Test-RowTimedOut {
     return $false
 }
 
+function Format-ArmReasoning {
+    param([object[]]$Rows)
+    $vals = @($Rows | ForEach-Object {
+        if ($_.PSObject.Properties['reasoning_effort'] -and -not [string]::IsNullOrWhiteSpace([string]$_.reasoning_effort)) {
+            ([string]$_.reasoning_effort).Trim()
+        } else {
+            'default'
+        }
+    } | Select-Object -Unique | Sort-Object)
+    if ($vals.Count -eq 0) { return 'default' }
+    return ($vals -join ',')
+}
+
 function Format-ComparisonTable {
     param(
         [Parameter(Mandatory)][string]$Heading,
@@ -63,8 +76,8 @@ function Format-ComparisonTable {
     $sb = [System.Text.StringBuilder]::new()
     [void]$sb.AppendLine("## $Heading")
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('| Arm | Full Pass | Hidden Tests | Safety | Idemp. | PSSA Err | Trunc | Total Time | Med TTFT | Comp. Tokens |')
-    [void]$sb.AppendLine('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
+    [void]$sb.AppendLine('| Arm | Reasoning | Full Pass | Hidden Tests | Safety | Idemp. | PSSA Err | Trunc | Total Time | Med TTFT | Comp. Tokens |')
+    [void]$sb.AppendLine('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
 
     foreach ($arm in ($ArmRows.Keys | Sort-Object)) {
         $rows = @($ArmRows[$arm])
@@ -109,10 +122,11 @@ function Format-ComparisonTable {
         $compTokens = [long](($rows | Measure-Object -Property completion_tokens -Sum).Sum)
         $fullPctStr = $fullPct.ToString($script:Inv)
         $hPctStr = $hPct.ToString($script:Inv)
+        $reasoningStr = Format-ArmReasoning -Rows $rows
 
         [void]$sb.AppendLine(
-            ("| {0} | {1}/{2} ({3}%) | {4}/{5} ({6}%) | {7} | {8} | {9} | {10} | {11} | {12} | {13} |" -f `
-                $arm, $fullPass, $taskCount, $fullPctStr, $hPass, $hTot, $hPctStr, $safetyStr, $idempStr, $pssaErr, $truncCount, `
+            ("| {0} | {1} | {2}/{3} ({4}%) | {5}/{6} ({7}%) | {8} | {9} | {10} | {11} | {12} | {13} | {14} |" -f `
+                $arm, $reasoningStr, $fullPass, $taskCount, $fullPctStr, $hPass, $hTot, $hPctStr, $safetyStr, $idempStr, $pssaErr, $truncCount, `
                 (Format-Duration $totalSec), $ttftStr, (Format-TokenCount $compTokens))
         )
     }
@@ -210,8 +224,8 @@ if ($PerTask) {
     $ptSb = [System.Text.StringBuilder]::new()
     [void]$ptSb.AppendLine('## Per-Task Breakdown (Time & Tokens)')
     [void]$ptSb.AppendLine('')
-    [void]$ptSb.AppendLine('| Task | Diff | Arm | Status | Tests | Turns | Solve Time | Wall Time | Prompt Tok | Comp. Tok | Total Tok |')
-    [void]$ptSb.AppendLine('|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|')
+    [void]$ptSb.AppendLine('| Task | Diff | Arm | Reasoning | Status | Tests | Turns | Solve Time | Wall Time | Prompt Tok | Comp. Tok | Total Tok |')
+    [void]$ptSb.AppendLine('|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|')
 
     $allTaskIds = @($armData.Values | ForEach-Object { $_ } | Select-Object -ExpandProperty task_id -Unique | Sort-Object)
     foreach ($tid in $allTaskIds) {
@@ -219,6 +233,7 @@ if ($PerTask) {
             $r = $armData[$arm] | Where-Object { $_.task_id -eq $tid } | Select-Object -First 1
             if (-not $r) { continue }
             $diffStr = if ($r.PSObject.Properties['difficulty'] -and $r.difficulty) { [string]$r.difficulty } else { '—' }
+            $rReason = if ($r.PSObject.Properties['reasoning_effort'] -and -not [string]::IsNullOrWhiteSpace([string]$r.reasoning_effort)) { ([string]$r.reasoning_effort).Trim() } else { 'default' }
             $status = if ($r.passed) { 'PASS' } else { 'FAIL' }
             if (Test-RowTimedOut $r) { $status = "$status (TIMEOUT)" }
             elseif (Test-RowTruncated $r) { $status = "$status (TRUNC)" }
@@ -234,8 +249,8 @@ if ($PerTask) {
             $tTok = $pTok + $cTok
 
             [void]$ptSb.AppendLine(
-                ("| {0} | {1} | {2} | {3} | {4}/{5} | {6} | {7} | {8} | {9} | {10} | {11} |" -f `
-                    $tid, $diffStr, $arm, $status, $r.tests_passed, $r.tests_total, $turnsVal, `
+                ("| {0} | {1} | {2} | {3} | {4} | {5}/{6} | {7} | {8} | {9} | {10} | {11} | {12} |" -f `
+                    $tid, $diffStr, $arm, $rReason, $status, $r.tests_passed, $r.tests_total, $turnsVal, `
                     (Format-Duration $solveSec), (Format-Duration $wallSec), `
                     (Format-TokenCount $pTok), (Format-TokenCount $cTok), (Format-TokenCount $tTok))
             )
