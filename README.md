@@ -56,3 +56,7 @@ See [TASKS.md](./TASKS.md) for the full task catalog, difficulty tier definition
 | `setup.ps1` | Plants broken OS state or stages `C:\work` starter repo (omitted for `singleshot_ps`) |
 | `grade.hidden.Tests.ps1` | Hidden Pester 5 grading suite (`-Tag 'Safety'` and `-Tag 'Idempotency'` automatically surfaced) |
 | `oracle.ps1` | Reference solution verified by `-VerifyOracle` (`singleshot_ps` stages to `C:\work\solution.ps1`) |
+
+## Credits
+
+Inspired by the harness design and evaluation workflow of [MiaAI-Lab/local-coding-eval](https://github.com/MiaAI-Lab/local-coding-eval), built from scratch in PowerShell 7 and Hyper-V for Windows IT operations and PowerShell engineering.
