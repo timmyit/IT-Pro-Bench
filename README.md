@@ -1,15 +1,15 @@
 # IT Pro Bench (`local-itops-eval`)
 
-A reproducible, air-gapped, objectively graded PowerShell & Windows IT-Operations benchmark suite running natively on a Windows Hyper-V host. Compare any OpenAI-compatible local inference stack (`llama.cpp`, vLLM, SGLang, TensorFold, proxies) against frontier cloud models across **ITOps-12** (3 tracks × 4 tasks):
+A reproducible, air-gapped, objectively graded PowerShell & Windows IT-Operations benchmark suite running natively on a Windows Hyper-V host. Compare any OpenAI-compatible local inference stack (`llama.cpp`, vLLM, SGLang, TensorFold, Radiance, proxies) against frontier cloud models across **ITOps-36** (3 tracks × 12 tasks: **4 Easy / 4 Medium / 4 Hard**):
 
-1. **Single-Shot PowerShell (`singleshot_ps`)** — algorithmic & Windows domain logic without tools.
-2. **Agentic Multi-File PowerShell (`agentic_ps`)** — fixing real enterprise PowerShell pitfalls (encoding, `-WhatIf`, idempotency, non-terminating errors, Graph API pagination/retry).
-3. **Agentic Live Windows Troubleshooting (`agentic_ops`)** — diagnosing & repairing broken Windows services, firewall/port conflicts, Scheduled Tasks + NTFS ACLs, and Schannel TLS/HTTPS bindings, verified **after a full VM reboot**.
+1. **Single-Shot PowerShell (`singleshot_ps`)** — 12 algorithmic & Windows domain logic tasks without tools (CIDR/VLSM, NTFS effective ACLs, GPO precedence, SDDL parsing, WAL replay, SemVer, registry policy merging, cron, firewall evaluation).
+2. **Agentic Multi-File PowerShell (`agentic_ps`)** — 12 multi-file enterprise PowerShell repositories covering real-world pitfalls (encoding, `-WhatIf`, idempotency, non-terminating errors, Graph API pagination/retry, AD lifecycle sync, secret redaction, event log correlation).
+3. **Agentic Live Windows Troubleshooting (`agentic_ops`)** — 12 live OS repair scenarios (broken services, firewall/port conflicts, Scheduled Tasks + NTFS ACLs, Schannel TLS/HTTPS bindings, certificate private-key ACL chains, IFEO/ownership recovery, boot persistence forensics, WMI subscriptions, DNS/hosts), verified **after a full VM reboot**.
 
 ## Architecture
 
-- **Pure PowerShell 7.4+ host harness** (`Invoke-ITOpsEval.ps1`) streaming `/v1/chat/completions` via .NET `HttpClient` (TTFT, `reasoning_content`, incremental `tool_calls`, `usage`/`cached_tokens`, `finish_reason`).
-- **Offline DISM Golden Image Builder** (`vm/Build-GoldenImage.ps1`): applies Windows Eval ISO directly to a GPT/UEFI VHDX, injects tokenized `unattend.xml`, settles OOBE/CBS, installs PowerShell 7 + Pester 5 + PSScriptAnalyzer, disables background OS noise, and seals a read-only `.vhdx` + `.json` manifest.
+- **Pure PowerShell 7.4+ host harness** (`Invoke-ITOpsEval.ps1`) streaming `/v1/chat/completions` via .NET `HttpClient` (TTFT, `reasoning_content`, incremental `tool_calls`, `usage`/`cached_tokens`, `finish_reason`, automatic model warmup, and live progress/ETA).
+- **Offline DISM Golden Image Builder** (`vm/Build-GoldenImage.ps1`): applies a Windows Eval ISO directly to a GPT/UEFI VHDX, injects tokenized `unattend.xml`, settles OOBE/CBS, installs PowerShell 7 + Pester 5 + PSScriptAnalyzer, disables background OS noise, and seals a read-only `.vhdx` + `.json` manifest.
 - **Air-Gapped PowerShell Direct (VMBus) Execution** (`src/VmDriver.ps1`): zero guest NICs, stateless child `pwsh -NoProfile -NonInteractive` calls with hard timeouts and process-tree cleanup, supporting both fast **Standard Checkpoint** resets (~3–6s + UTC clock sync) and cold-boot **Differencing VHDX** resets.
 - **Hidden Post-Run Grading**: Pester 5 suites (`grade.hidden.Tests.ps1`) and `PSScriptAnalyzer` checks are injected into `C:\eval_hidden` only after the model stops (and after reboot for `agentic_ops`), with automatic `Safety` and `Idempotency` tag gates.
 
@@ -18,6 +18,7 @@ A reproducible, air-gapped, objectively graded PowerShell & Windows IT-Operation
 - Windows 10/11 Pro/Enterprise or Windows Server with **Hyper-V** enabled
 - **PowerShell 7.4+** (`pwsh`)
 - Official Windows Server 2025 or Windows 11 Eval ISO placed in `sources/iso/` (subject to Microsoft's 180-day evaluation license; refresh anytime with `vm/Build-GoldenImage.ps1 -Rebuild`)
+- Optional per-machine VM overrides (vCPU, RAM, switch name, default golden image) in `config/settings.local.json` (gitignored; overrides `config/settings.json`)
 
 ## Quick Start
 
@@ -35,16 +36,18 @@ Invoke-Pester ./tests/VmDriver.Integration.Tests.ps1 -Output Detailed
 # 4. Validate all tasks (starters fail hidden tests; oracles pass 100% including reboot)
 .\Invoke-ITOpsEval.ps1 -SelfCheck -VerifyOracle
 
-# 5. Run a benchmark arm
-.\Invoke-ITOpsEval.ps1 `
-  -Arm local_model_arm `
-  -BaseUrl http://192.168.1.121:8084/v1 `
-  -Model qwen38-flash-next `
-  -ReasoningEffort medium
+# 5. Run a full ITOps-36 benchmark arm (or use -UseModelDefaults / -Domain / -Difficulty / -SkipReboot)
+.\Invoke-ITOpsEval.ps1 -Arm local_model_low -BaseUrl http://localhost:8084/v1 -Model my-model-id -ReasoningEffort low -MaxTokens 16384
 
-# 6. Render side-by-side Markdown comparison tables
+# 6. Render side-by-side Markdown comparison tables (add -PerTask for per-task timing and token breakdown)
 .\Compare-Results.ps1
 ```
+
+## Published Results
+
+Local run artifacts (`results/*.jsonl` and `results/*/`) are gitignored by default. Run `.\Compare-Results.ps1` (or `.\Compare-Results.ps1 -PerTask`) locally to generate full Core Suite, Easy/Medium/Hard, and per-Domain Markdown leaderboards from your runs.
+
+Published multi-model benchmark write-ups and leaderboards are posted on [timmyit.com](https://timmyit.com).
 
 ## Task Contract (`tasks/<task_id>/`)
 
@@ -60,3 +63,7 @@ See [TASKS.md](./TASKS.md) for the full task catalog, difficulty tier definition
 ## Credits
 
 Inspired by the harness design and evaluation workflow of [MiaAI-Lab/local-coding-eval](https://github.com/MiaAI-Lab/local-coding-eval), built from scratch in PowerShell 7 and Hyper-V for Windows IT operations and PowerShell engineering.
+
+## License
+
+Released under the [MIT License](./LICENSE).

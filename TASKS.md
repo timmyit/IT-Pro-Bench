@@ -191,16 +191,19 @@ Single-turn (`max_turns = 1`), zero tools, strict `Set-StrictMode -Version Lates
   ```powershell
   .\Invoke-ITOpsEval.ps1 -SelfCheck -VerifyOracle -Domain windows_ops -Difficulty hard
   ```
-- **Run a benchmark arm** (full suite or filtered):
+- **Run a benchmark arm** (full suite, model-native defaults, or filtered):
   ```powershell
-  .\Invoke-ITOpsEval.ps1 -Arm my_arm -BaseUrl http://192.168.1.121:8084/v1 -Model qwen38-flash-next -ReasoningEffort medium -MaxTokens 16384
+  .\Invoke-ITOpsEval.ps1 -Arm my_arm -BaseUrl http://localhost:8084/v1 -Model qwen38-flash-next -ReasoningEffort low -MaxTokens 16384
   ```
   ```powershell
-  .\Invoke-ITOpsEval.ps1 -Arm my_arm_ops_hard -BaseUrl http://192.168.1.121:8084/v1 -Model qwen38-flash-next -ReasoningEffort medium -MaxTokens 16384 -Domain windows_ops -Difficulty hard
+  .\Invoke-ITOpsEval.ps1 -Arm my_arm_default -BaseUrl http://localhost:8084/v1 -Model qwen38-flash-next -UseModelDefaults -MaxTokens 16384
+  ```
+  ```powershell
+  .\Invoke-ITOpsEval.ps1 -Arm my_arm_ops_hard -BaseUrl http://localhost:8084/v1 -Model qwen38-flash-next -ReasoningEffort low -MaxTokens 16384 -Domain windows_ops -Difficulty hard
   ```
 - **Fast dev iteration without post-run reboots** (records `reboot_skipped = true` in JSONL; omit for official runs):
   ```powershell
-  .\Invoke-ITOpsEval.ps1 -Arm my_dev_run -BaseUrl http://192.168.1.121:8092/v1 -Model qwen4-35b-a3b -ApiKey '' -Domain windows_ops -SkipReboot
+  .\Invoke-ITOpsEval.ps1 -Arm my_dev_run -BaseUrl http://localhost:8092/v1 -Model qwen4-35b-a3b -ApiKey '' -Domain windows_ops -SkipReboot
   ```
 - **Compare all benchmark arms** (Core Suite + Easy/Medium/Hard + per-Domain + per-task time & tokens):
   ```powershell
