@@ -12,8 +12,8 @@ temp/
 # Per-machine config overrides
 config/settings.local.json
 
-# Raw run artifacts (commit curated JSONL baselines selectively)
+# Raw run artifacts and local benchmark results
 results/*/
-!results/*.jsonl
+results/*.jsonl
 *.log
 .DS_Store
