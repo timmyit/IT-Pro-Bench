@@ -1,0 +1,70 @@
+{
+  "name": "itops-bench-lm-bridge",
+  "displayName": "IT Pro Bench LM Bridge",
+  "description": "Localhost OpenAI-compatible /v1/chat/completions bridge backed by VS Code's vscode.lm API for running IT-Pro-Bench against cloud and GitHub Copilot models.",
+  "version": "0.1.0",
+  "publisher": "it-pro-bench",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "itopsBench.startBridge",
+        "title": "IT Pro Bench: Start LM Bridge"
+      },
+      {
+        "command": "itopsBench.stopBridge",
+        "title": "IT Pro Bench: Stop LM Bridge"
+      },
+      {
+        "command": "itopsBench.listModels",
+        "title": "IT Pro Bench: List Available LM Models"
+      },
+      {
+        "command": "itopsBench.copyRunCommand",
+        "title": "IT Pro Bench: Copy Benchmark Command"
+      }
+    ],
+    "configuration": {
+      "title": "IT Pro Bench LM Bridge",
+      "properties": {
+        "itopsBench.bridge.port": {
+          "type": "integer",
+          "default": 11439,
+          "minimum": 1024,
+          "maximum": 65535,
+          "description": "Localhost TCP port (127.0.0.1) for the OpenAI-compatible /v1/chat/completions bridge."
+        },
+        "itopsBench.bridge.requireAuth": {
+          "type": "boolean",
+          "default": true,
+          "description": "Require a per-session random Bearer token in the Authorization header for requests to the localhost bridge."
+        },
+        "itopsBench.bridge.autoStart": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically start the localhost LM bridge when VS Code opens."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.95.0",
+    "typescript": "^5.7.0"
+  }
+}

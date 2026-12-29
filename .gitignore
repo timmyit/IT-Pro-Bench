@@ -17,3 +17,8 @@ results/*/
 results/*.jsonl
 *.log
 .DS_Store
+
+# VS Code LM Bridge build outputs
+tools/vscode-lm-bridge/node_modules/
+tools/vscode-lm-bridge/out/
+*.vsix

@@ -1,5 +1,6 @@
 #Requires -Version 7.0
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..\src\Common.ps1')
     . (Join-Path $PSScriptRoot '..\src\OpenAIClient.ps1')
 }
 
@@ -124,6 +125,96 @@ Describe 'OpenAIClient SSE Parser & Request Builder' {
         } finally {
             Wait-Job $job -Timeout 5 | Out-Null
             Remove-Job $job -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'computes retry delay from Retry-After delta-seconds, HTTP-date, or exponential backoff' {
+        Get-RetryDelaySeconds -Attempt 1 -RetryAfterHeader '7' | Should -Be 7
+        Get-RetryDelaySeconds -Attempt 1 -RetryAfterHeader '0' | Should -Be 0
+        Get-RetryDelaySeconds -Attempt 1 -RetryAfterHeader '500' -MaxDelaySec 60 | Should -Be 60
+        $futureDate = [System.DateTimeOffset]::UtcNow.AddSeconds(12).ToString('R')
+        $dateDelay = Get-RetryDelaySeconds -Attempt 1 -RetryAfterHeader $futureDate -MaxDelaySec 60
+        $dateDelay | Should -BeGreaterOrEqual 10
+        $dateDelay | Should -BeLessOrEqual 15
+        Get-RetryDelaySeconds -Attempt 2 -RetryAfterHeader '' | Should -Be 4
+        Get-RetryDelaySeconds -Attempt 3 -RetryAfterHeader 'invalid' | Should -Be 8
+    }
+
+    It 'retries HTTP 429 honoring Retry-After and succeeds on subsequent attempt' {
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+        $listener.Start()
+        $port = $listener.LocalEndpoint.Port
+        $listener.Stop()
+
+        $ready = [System.Threading.ManualResetEventSlim]::new($false)
+        $job = Start-ThreadJob -ScriptBlock {
+            param($p, $ev)
+            $http = [System.Net.HttpListener]::new()
+            $http.Prefixes.Add("http://127.0.0.1:$p/")
+            $http.Start()
+            $ev.Set()
+            try {
+                # First request: 429 with Retry-After: 0
+                $ctx1 = $http.GetContext()
+                $sr1 = [System.IO.StreamReader]::new($ctx1.Request.InputStream)
+                [void]$sr1.ReadToEnd(); $sr1.Dispose()
+                $ctx1.Response.StatusCode = 429
+                $ctx1.Response.Headers.Add('Retry-After', '0')
+                $b1 = [System.Text.Encoding]::UTF8.GetBytes('{"error":"rate_limited"}')
+                $ctx1.Response.ContentLength64 = $b1.Length
+                $ctx1.Response.OutputStream.Write($b1, 0, $b1.Length)
+                $ctx1.Response.Close()
+
+                # Second request: 200 SSE
+                $ctx2 = $http.GetContext()
+                $sr2 = [System.IO.StreamReader]::new($ctx2.Request.InputStream)
+                [void]$sr2.ReadToEnd(); $sr2.Dispose()
+                $ctx2.Response.StatusCode = 200
+                $ctx2.Response.ContentType = 'text/event-stream'
+                $sse = "data: {`"choices`":[{`"index`":0,`"delta`":{`"content`":`"OK`"},`"finish_reason`":`"stop`"}]}`n`ndata: [DONE]`n`n"
+                $b2 = [System.Text.Encoding]::UTF8.GetBytes($sse)
+                $ctx2.Response.ContentLength64 = $b2.Length
+                $ctx2.Response.OutputStream.Write($b2, 0, $b2.Length)
+                $ctx2.Response.Close()
+            } finally {
+                $http.Stop()
+            }
+        } -ArgumentList $port, $ready
+        $ready.Wait(5000) | Out-Null
+
+        try {
+            $res = Invoke-ChatCompletionStream -BaseUrl "http://127.0.0.1:$port/v1" -Model 'test' `
+                -Messages @(@{ role = 'user'; content = 'hi' }) -MaxRetries 1 -TimeoutSec 10
+            $res.ok | Should -BeTrue
+            $res.content | Should -Be 'OK'
+            $res.finish_reason | Should -Be 'stop'
+        } finally {
+            Wait-Job $job -Timeout 5 | Out-Null
+            Remove-Job $job -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'identifies completed tasks for -Resume while excluding latest API error or timeout rows' {
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("itops_resume_" + [guid]::NewGuid().ToString('N') + '.jsonl')
+        try {
+            @(
+                '{"task_id":"t_ok","finish_reasons":["stop"]}'
+                '{"task_id":"t_err","finish_reasons":["tool_calls","error"]}'
+                '{"task_id":"t_timeout","finish_reasons":["timeout"]}'
+                '{"task_id":"t_recovered","finish_reasons":["error"]}'
+                '{"task_id":"t_recovered","finish_reasons":["tool_calls","stop"]}'
+                '{"task_id":"t_trunc","finish_reasons":["length"]}'
+            ) | Set-Content -LiteralPath $tmp -Encoding utf8
+
+            $done = @(Get-CompletedTaskIdsFromJsonl -JsonlPath $tmp)
+            $done | Should -Contain 't_ok'
+            $done | Should -Contain 't_recovered'
+            $done | Should -Contain 't_trunc'
+            $done | Should -Not -Contain 't_err'
+            $done | Should -Not -Contain 't_timeout'
+            $done.Count | Should -Be 3
+        } finally {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         }
     }
 }

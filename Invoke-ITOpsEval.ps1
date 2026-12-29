@@ -27,6 +27,8 @@ param(
     [string]$OsTarget = '',
     [int]$MaxTurns = 0,
     [int]$TaskTimeoutSec = 900,
+    [int]$CooldownSec = 0,
+    [switch]$Resume,
     [switch]$SkipWarmup,
     [switch]$SkipReboot,
     [switch]$SelfCheck,
@@ -447,6 +449,20 @@ $resultsRoot = Join-Path $PSScriptRoot 'results'
 New-Item -ItemType Directory -Force -Path $resultsRoot | Out-Null
 $jsonlPath = Join-Path $resultsRoot "$Arm.jsonl"
 
+if ($Resume -and (Test-Path -LiteralPath $jsonlPath)) {
+    $completedIds = @(Get-CompletedTaskIdsFromJsonl -JsonlPath $jsonlPath)
+    if ($completedIds.Count -gt 0) {
+        $beforeCount = $selectedTasks.Count
+        $selectedTasks = @($selectedTasks | Where-Object { $_.id -notin $completedIds })
+        $skippedCount = $beforeCount - $selectedTasks.Count
+        Write-EvalLog "[$Arm] -Resume: skipping $skippedCount already-completed task(s); $($selectedTasks.Count) remaining." -Level STEP
+        if ($selectedTasks.Count -eq 0) {
+            Write-EvalLog "[$Arm] All selected tasks are already complete in $jsonlPath." -Level OK
+            return
+        }
+    }
+}
+
 if (-not $SkipWarmup) {
     Write-EvalLog "[$Arm] Warming up model '$Model' at $BaseUrl..." -Level STEP
     $warmResp = Invoke-ChatCompletionStream `
@@ -721,6 +737,10 @@ foreach ($task in $selectedTasks) {
         if (-not $isReusableSingleShot) {
             Stop-TaskSession -Session $sess -ActiveVmName $activeVm
         }
+    }
+    if ($CooldownSec -gt 0 -and $tasksLeft -gt 0) {
+        Write-EvalLog "[$Arm] Cooldown ${CooldownSec}s before next task..." -Level INFO
+        Start-Sleep -Seconds $CooldownSec
     }
 }
 $armSw.Stop()

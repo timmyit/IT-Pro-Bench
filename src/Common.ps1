@@ -163,3 +163,45 @@ function Resolve-OsTargetName {
     }
     throw "Unknown OS target '$Requested'. Available: $($AvailableNames -join ', ')."
 }
+
+function Get-CompletedTaskIdsFromJsonl {
+    <#
+    .SYNOPSIS
+        Return task IDs from a results JSONL file whose latest row finished without an API error/timeout.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$JsonlPath
+    )
+
+    if (-not (Test-Path -LiteralPath $JsonlPath)) { return @() }
+
+    $latestByTask = [ordered]@{}
+    foreach ($line in (Get-Content -LiteralPath $JsonlPath)) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        try {
+            $row = $line | ConvertFrom-Json -Depth 10
+            if ($row.PSObject.Properties['task_id'] -and -not [string]::IsNullOrWhiteSpace([string]$row.task_id)) {
+                $latestByTask[[string]$row.task_id] = $row
+            }
+        } catch {
+            continue
+        }
+    }
+
+    $completed = [System.Collections.Generic.List[string]]::new()
+    foreach ($taskId in $latestByTask.Keys) {
+        $row = $latestByTask[$taskId]
+        $lastReason = ''
+        if ($row.PSObject.Properties['finish_reasons'] -and $null -ne $row.finish_reasons) {
+            $reasons = @($row.finish_reasons)
+            if ($reasons.Count -gt 0) {
+                $lastReason = [string]$reasons[$reasons.Count - 1]
+            }
+        }
+        if ($lastReason -notin @('error', 'timeout')) {
+            $completed.Add($taskId)
+        }
+    }
+    return @($completed)
+}

@@ -36,12 +36,26 @@ Invoke-Pester ./tests/VmDriver.Integration.Tests.ps1 -Output Detailed
 # 4. Validate all tasks (starters fail hidden tests; oracles pass 100% including reboot)
 .\Invoke-ITOpsEval.ps1 -SelfCheck -VerifyOracle
 
-# 5. Run a full ITOps-36 benchmark arm (or use -UseModelDefaults / -Domain / -Difficulty / -SkipReboot)
+# 5. Run a full ITOps-36 benchmark arm (or use -UseModelDefaults / -Domain / -Difficulty / -SkipReboot / -Resume / -CooldownSec)
 .\Invoke-ITOpsEval.ps1 -Arm local_model_low -BaseUrl http://localhost:8084/v1 -Model my-model-id -ReasoningEffort low -MaxTokens 16384
 
 # 6. Render side-by-side Markdown comparison tables (add -PerTask for per-task timing and token breakdown)
 .\Compare-Results.ps1
 ```
+
+## Benchmarking Cloud Models via VS Code / GitHub Copilot
+
+To evaluate cloud models available in VS Code / GitHub Copilot (Claude, GPT, Gemini, BYOK) under the exact same ITOps-36 system prompts, single `pwsh` tool, and Hyper-V grading harness, use the included localhost bridge extension in [`tools/vscode-lm-bridge/`](./tools/vscode-lm-bridge/README.md):
+
+```powershell
+# 1. Build the extension (Node 20+ required)
+Set-Location .\tools\vscode-lm-bridge; npm install; npm run compile
+
+# 2. Launch the extension in VS Code (F5 or install .vsix), run "IT Pro Bench: Start LM Bridge", then run:
+.\Invoke-ITOpsEval.ps1 -Arm gpt_5 -BaseUrl http://127.0.0.1:11439/v1 -Model gpt-5 -ApiKey "<bearer-token>" -UseModelDefaults -Resume -CooldownSec 2
+```
+
+`-Resume` skips tasks already completed cleanly in `results/<Arm>.jsonl` (automatically retrying tasks that ended in an API `error` or `timeout`), `-CooldownSec` paces requests between tasks, and `src/OpenAIClient.ps1` honors HTTP `Retry-After` headers on `429`/`503` responses. See [`tools/vscode-lm-bridge/README.md`](./tools/vscode-lm-bridge/README.md) for setup details and `vscode.lm` caveats.
 
 ## Published Results
 

@@ -249,6 +249,36 @@ function ConvertTo-SafeToolCallsForHistory {
     return @($safe)
 }
 
+function Get-RetryDelaySeconds {
+    <#
+    .SYNOPSIS
+        Compute retry delay in seconds, honoring HTTP Retry-After (delta-seconds or HTTP-date) when provided.
+    #>
+    [CmdletBinding()]
+    param(
+        [int]$Attempt = 1,
+        [string]$RetryAfterHeader = '',
+        [int]$MaxDelaySec = 120
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($RetryAfterHeader)) {
+        $trimmed = $RetryAfterHeader.Trim()
+        $parsedNum = 0.0
+        if ([double]::TryParse($trimmed, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsedNum)) {
+            if ($parsedNum -ge 0) {
+                return [int][math]::Min($MaxDelaySec, [math]::Max(0, [math]::Ceiling($parsedNum)))
+            }
+        }
+        $parsedDate = [System.DateTimeOffset]::MinValue
+        if ([System.DateTimeOffset]::TryParse($trimmed, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsedDate)) {
+            $delta = ($parsedDate - [System.DateTimeOffset]::UtcNow).TotalSeconds
+            return [int][math]::Min($MaxDelaySec, [math]::Max(0, [math]::Ceiling($delta)))
+        }
+    }
+
+    return [int][math]::Min(30, [math]::Pow(2, [math]::Max(1, $Attempt)))
+}
+
 function Invoke-ChatCompletionStream {
     <#
     .SYNOPSIS
@@ -318,8 +348,15 @@ function Invoke-ChatCompletionStream {
                     }
 
                     if ($statusCode -in @(429, 502, 503, 504) -and $attempt -le $MaxRetries) {
-                        $backoff = [math]::Min(30, [math]::Pow(2, $attempt))
-                        Start-Sleep -Seconds $backoff
+                        $retryAfterRaw = ''
+                        $raValues = $null
+                        if ($response.Headers.TryGetValues('Retry-After', [ref]$raValues)) {
+                            $retryAfterRaw = @($raValues | Select-Object -First 1) -join ''
+                        }
+                        $backoff = Get-RetryDelaySeconds -Attempt $attempt -RetryAfterHeader $retryAfterRaw
+                        if ($backoff -gt 0) {
+                            Start-Sleep -Seconds $backoff
+                        }
                         continue
                     }
 
