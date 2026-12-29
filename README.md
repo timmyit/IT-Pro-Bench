@@ -57,9 +57,12 @@ Set-Location .\tools\vscode-lm-bridge; npm install; npm run compile
 
 `-Resume` skips tasks already completed cleanly in `results/<Arm>.jsonl` (automatically retrying tasks that ended in an API `error` or `timeout`), `-CooldownSec` paces requests between tasks, and `src/OpenAIClient.ps1` honors HTTP `Retry-After` headers on `429`/`503` responses. See [`tools/vscode-lm-bridge/README.md`](./tools/vscode-lm-bridge/README.md) for setup details and `vscode.lm` caveats.
 
-## Published Results
+## Published Results & JSON Export
 
-Local run artifacts (`results/*.jsonl` and `results/*/`) are gitignored by default. Run `.\Compare-Results.ps1` (or `.\Compare-Results.ps1 -PerTask`) locally to generate full Core Suite, Easy/Medium/Hard, and per-Domain Markdown leaderboards from your runs.
+Local run artifacts (`results/*.jsonl` and `results/*/`) are gitignored by default so private host/LAN URLs and raw transcripts are never committed.
+
+- **Local Markdown comparison**: Run `.\Compare-Results.ps1` (or `.\Compare-Results.ps1 -PerTask`) to render Core Suite, Easy/Medium/Hard, and per-Domain tables.
+- **Sanitized JSON export**: Run `.\Export-Leaderboard.ps1 -ModelsPath <path\to\models.json> -OutputPath <path\to\leaderboard.json>` to export sanitized aggregate and per-task metrics (stripping private fields like `base_url`) to a separate dashboard or publishing repository.
 
 Published multi-model benchmark write-ups and leaderboards are posted on [timmyit.com](https://timmyit.com).
 
