@@ -23,6 +23,8 @@ Describe 'Export-Leaderboard.ps1' {
                     deployment   = 'local'
                     publish      = $true
                     disk_gb      = 32
+                    added_at     = '2026-12-30'
+                    notes        = 'Verified on local llama.cpp server.'
                     arms         = @('local_m_low', 'local_m_med')
                 }
                 @{
@@ -92,6 +94,12 @@ Describe 'Export-Leaderboard.ps1' {
         $localRun.hidden_passed | Should -Be 6
         $localRun.tok_per_s | Should -Be 20.0
         $localRun.deployment | Should -Be 'local'
+        $localRun.added_at | Should -Be '2026-12-30'
+        $localRun.notes | Should -Be 'Verified on local llama.cpp server.'
+
+        $localModel = $data.models | Where-Object { $_.id -eq 'local_m' }
+        $localModel.added_at | Should -Be '2026-12-30'
+        $localModel.notes | Should -Be 'Verified on local llama.cpp server.'
 
         $medRun = $data.runs | Where-Object { $_.arm -eq 'local_m_med' }
         $medRun.is_best_run | Should -BeFalse

@@ -223,6 +223,8 @@ foreach ($file in $jsonlFiles) {
 
     $reasoning = Get-RowReasoning -Rows $rows
     $latestTs = ($rows | ForEach-Object { if ($_.PSObject.Properties['timestamp']) { [string]$_.timestamp } } | Sort-Object | Select-Object -Last 1)
+    $modelAddedAt = if ($modelMeta.PSObject.Properties['added_at'] -and $modelMeta.added_at) { [string]$modelMeta.added_at } else { '' }
+    $modelNotes = if ($modelMeta.PSObject.Properties['notes'] -and $modelMeta.notes) { [string]$modelMeta.notes } else { '' }
 
     $runObj = [ordered]@{
         arm               = $armName
@@ -235,6 +237,8 @@ foreach ($file in $jsonlFiles) {
         reasoning_effort  = $reasoning
         is_best_run       = $false
         run_timestamp     = $latestTs
+        added_at          = $modelAddedAt
+        notes             = $modelNotes
         task_count        = $taskCount
         full_pass         = $fullPass
         full_pass_pct     = $fullPassPct
@@ -284,6 +288,7 @@ foreach ($m in $publishedModels) {
         [ordered]@{
             arm               = $_.arm
             reasoning_effort  = $_.reasoning_effort
+            run_timestamp     = $_.run_timestamp
             full_pass         = $_.full_pass
             task_count        = $_.task_count
             full_pass_pct     = $_.full_pass_pct
@@ -294,26 +299,32 @@ foreach ($m in $publishedModels) {
         }
     })
 
+    $latestRunTs = ($mRuns | ForEach-Object { $_.run_timestamp } | Where-Object { $_ } | Sort-Object | Select-Object -Last 1)
+
     $exportedModels.Add([ordered]@{
-        id              = $mid
-        display_name    = [string]$m.display_name
-        provider        = [string]$m.provider
-        deployment      = if ($m.PSObject.Properties['deployment'] -and $m.deployment) { ([string]$m.deployment).ToLowerInvariant() } else { 'local' }
-        huggingface_url = if ($m.PSObject.Properties['huggingface_url']) { [string]$m.huggingface_url } else { '' }
-        license         = if ($m.PSObject.Properties['license']) { [string]$m.license } else { '' }
-        release_date    = if ($m.PSObject.Properties['release_date']) { [string]$m.release_date } else { '' }
-        architecture    = if ($m.PSObject.Properties['architecture']) { [string]$m.architecture } else { '' }
-        params_total    = if ($m.PSObject.Properties['params_total']) { [string]$m.params_total } else { '' }
-        params_active   = if ($m.PSObject.Properties['params_active']) { [string]$m.params_active } else { '' }
-        quant           = if ($m.PSObject.Properties['quant']) { [string]$m.quant } else { '' }
-        disk_gb         = if ($m.PSObject.Properties['disk_gb']) { $m.disk_gb } else { $null }
-        gpus            = if ($m.PSObject.Properties['gpus']) { [string]$m.gpus } else { '' }
-        max_context     = if ($m.PSObject.Properties['max_context']) { $m.max_context } else { $null }
-        best_arm        = $best['arm']
-        best_full_pass  = $best['full_pass']
-        best_hidden_pct = $best['hidden_pct']
-        run_count       = $mRuns.Count
-        reasoning_curve = $curve
+        id                   = $mid
+        display_name         = [string]$m.display_name
+        provider             = [string]$m.provider
+        deployment           = if ($m.PSObject.Properties['deployment'] -and $m.deployment) { ([string]$m.deployment).ToLowerInvariant() } else { 'local' }
+        huggingface_url      = if ($m.PSObject.Properties['huggingface_url']) { [string]$m.huggingface_url } else { '' }
+        license              = if ($m.PSObject.Properties['license']) { [string]$m.license } else { '' }
+        release_date         = if ($m.PSObject.Properties['release_date']) { [string]$m.release_date } else { '' }
+        added_at             = if ($m.PSObject.Properties['added_at'] -and $m.added_at) { [string]$m.added_at } else { '' }
+        notes                = if ($m.PSObject.Properties['notes'] -and $m.notes) { [string]$m.notes } else { '' }
+        architecture         = if ($m.PSObject.Properties['architecture']) { [string]$m.architecture } else { '' }
+        params_total         = if ($m.PSObject.Properties['params_total']) { [string]$m.params_total } else { '' }
+        params_active        = if ($m.PSObject.Properties['params_active']) { [string]$m.params_active } else { '' }
+        quant                = if ($m.PSObject.Properties['quant']) { [string]$m.quant } else { '' }
+        disk_gb              = if ($m.PSObject.Properties['disk_gb']) { $m.disk_gb } else { $null }
+        gpus                 = if ($m.PSObject.Properties['gpus']) { [string]$m.gpus } else { '' }
+        max_context          = if ($m.PSObject.Properties['max_context']) { $m.max_context } else { $null }
+        best_arm             = $best['arm']
+        best_full_pass       = $best['full_pass']
+        best_hidden_pct      = $best['hidden_pct']
+        best_run_timestamp   = $best['run_timestamp']
+        latest_run_timestamp = $latestRunTs
+        run_count            = $mRuns.Count
+        reasoning_curve      = $curve
     })
 }
 
