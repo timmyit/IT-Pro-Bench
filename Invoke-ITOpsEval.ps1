@@ -278,20 +278,37 @@ foreach (`$p in `$paths) {
 function Start-CleanTaskSession {
     param(
         [Parameter(Mandatory)]$Task,
-        [Parameter(Mandatory)][string]$RunTag
+        [Parameter(Mandatory)][string]$RunTag,
+        [int]$MaxAttempts = 3,
+        [int]$RetryDelaySec = 8
     )
-    $resetSw = [System.Diagnostics.Stopwatch]::StartNew()
-    $res = Reset-EvalVM -VmName $VmName -SnapshotName $SnapshotName -Credential $cred `
-        -ResetMode $ResetMode -Settings $settings -GoldenVhdx $goldenVhdx -RunId "$RunTag-$($Task.id)" -ReturnSession
-    $activeVm = $res.vm_name
-    $sess = $res.session
-    $sess = Invoke-TaskSetup -Task $Task -Session $sess -ActiveVmName $activeVm
-    $resetSw.Stop()
-    return [ordered]@{
-        vm_name    = $activeVm
-        session    = $sess
-        vm_reset_s = [math]::Round($resetSw.Elapsed.TotalSeconds, 3)
+    $lastError = $null
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        $activeVm = ''
+        $sess = $null
+        $resetSw = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+            $res = Reset-EvalVM -VmName $VmName -SnapshotName $SnapshotName -Credential $cred `
+                -ResetMode $ResetMode -Settings $settings -GoldenVhdx $goldenVhdx -RunId "$RunTag-$($Task.id)" -ReturnSession
+            $activeVm = $res.vm_name
+            $sess = $res.session
+            $sess = Invoke-TaskSetup -Task $Task -Session $sess -ActiveVmName $activeVm
+            $resetSw.Stop()
+            return [ordered]@{
+                vm_name    = $activeVm
+                session    = $sess
+                vm_reset_s = [math]::Round($resetSw.Elapsed.TotalSeconds, 3)
+            }
+        } catch {
+            $lastError = $_
+            try { Stop-TaskSession -Session $sess -ActiveVmName $activeVm } catch { }
+            if ($attempt -lt $MaxAttempts) {
+                Write-EvalLog "[$($Task.id)] Start-CleanTaskSession attempt $attempt/$MaxAttempts failed: $($_.Exception.Message). Retrying in ${RetryDelaySec}s..." -Level WARN
+                Start-Sleep -Seconds $RetryDelaySec
+            }
+        }
     }
+    throw $lastError
 }
 
 function Stop-TaskSession {
@@ -489,6 +506,9 @@ $totalTasks = $selectedTasks.Count
 $taskIdx = 0
 $passCount = 0
 $failCount = 0
+$infraErrCount = 0
+$armDir = Join-Path $resultsRoot $Arm
+$armErrorLogPath = Join-Path $armDir 'arm_errors.log'
 $armSw = [System.Diagnostics.Stopwatch]::StartNew()
 $origWindowTitle = try { $Host.UI.RawUI.WindowTitle } catch { $null }
 try {
@@ -500,7 +520,8 @@ foreach ($task in $selectedTasks) {
     if (($taskIdx - 1) -gt 0) {
         $avgTaskSec = $armSw.Elapsed.TotalSeconds / ($taskIdx - 1)
         $etaSec = [int][math]::Round($avgTaskSec * ($totalTasks - ($taskIdx - 1)))
-        $etaTag = " | pass=$passCount fail=$failCount | elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds) | eta=~$(Format-ElapsedShort $etaSec)"
+        $errTag = if ($infraErrCount -gt 0) { " err=$infraErrCount" } else { '' }
+        $etaTag = " | pass=$passCount fail=$failCount$errTag | elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds) | eta=~$(Format-ElapsedShort $etaSec)"
     }
     Write-EvalLog "=== [$Arm] [$taskIdx/$totalTasks | $tasksLeft left$etaTag] Starting task '$($task.id)' ($($task.kind), $($task.difficulty)) ===" -Level STEP
     Update-EvalProgress -Activity "ITOpsEval [$Arm]" -Index $taskIdx -Total $totalTasks -Operation "$($task.id) (setup)" -SecondsRemaining $etaSec
@@ -509,18 +530,9 @@ foreach ($task in $selectedTasks) {
     New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
 
     $isReusableSingleShot = ($task.kind -eq 'singleshot_ps' -and $ResetMode -eq 'Checkpoint')
-    if (-not $isReusableSingleShot -and $null -ne $sharedSingleShotCtx) {
-        Stop-TaskSession -Session $sharedSingleShotCtx.session -ActiveVmName $sharedSingleShotCtx.vm_name
-        $sharedSingleShotCtx = $null
-    }
-
     $ctx = $null
     $sess = $null
     $activeVm = ''
-    if (-not $isReusableSingleShot) {
-        $ctx = Start-CleanTaskSession -Task $task -RunTag $Arm
-        $sess = $ctx.session; $activeVm = $ctx.vm_name
-    }
 
     $messages = [System.Collections.Generic.List[object]]::new()
     $messages.Add([ordered]@{ role = 'system'; content = (Get-SystemPromptForTask -Task $task) })
@@ -540,6 +552,15 @@ foreach ($task in $selectedTasks) {
     $transcript = [System.Collections.Generic.List[object]]::new()
 
     try {
+        if (-not $isReusableSingleShot -and $null -ne $sharedSingleShotCtx) {
+            Stop-TaskSession -Session $sharedSingleShotCtx.session -ActiveVmName $sharedSingleShotCtx.vm_name
+            $sharedSingleShotCtx = $null
+        }
+        if (-not $isReusableSingleShot) {
+            $ctx = Start-CleanTaskSession -Task $task -RunTag $Arm
+            $sess = $ctx.session; $activeVm = $ctx.vm_name
+        }
+
         while ($turns -lt $limitTurns) {
             if ($taskWallSw.Elapsed.TotalSeconds -ge $TaskTimeoutSec) {
                 $finishReasons.Add('task_timeout')
@@ -733,6 +754,28 @@ foreach ($task in $selectedTasks) {
             " | eta=~$(Format-ElapsedShort (($armSw.Elapsed.TotalSeconds / $taskIdx) * $tasksLeft))"
         } else { '' }
         Write-EvalLog "[$Arm] [$taskIdx/$totalTasks | $tasksLeft left | pass=$passCount fail=$failCount | elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds)$doneEta] $($task.id): $statusLabel ($($grade.tests_passed)/$($grade.tests_total), safety_viol=$($grade.safety_violations), pssa_err=$($grade.pssa_errors), turns=$turns, solve=${solveSec}s, tokens=$totTok (${promptTokens}p/${completionTokens}c))" -Level $logLvl
+    } catch {
+        $infraErrCount++
+        $errUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $errMsg = $_.Exception.Message
+        $errDetail = @(
+            "timestamp: $errUtc"
+            "arm: $Arm"
+            "task_id: $($task.id)"
+            "turns_completed: $turns"
+            "message: $errMsg"
+            "script_stack_trace:"
+            $_.ScriptStackTrace
+            "exception:"
+            ($_.Exception | Out-String)
+        ) -join "`n"
+        Set-Content -LiteralPath (Join-Path $artifactDir 'error.log') -Value $errDetail -Encoding utf8
+        Add-Content -LiteralPath $armErrorLogPath -Value "[$errUtc] [$($task.id)] $errMsg" -Encoding utf8
+        if ($isReusableSingleShot -and $null -ne $sharedSingleShotCtx) {
+            try { Stop-TaskSession -Session $sharedSingleShotCtx.session -ActiveVmName $sharedSingleShotCtx.vm_name } catch { }
+            $sharedSingleShotCtx = $null
+        }
+        Write-EvalLog "[$Arm] [$taskIdx/$totalTasks | $tasksLeft left] INFRA ERROR on '$($task.id)' (logged to error.log; skipped so -Resume can retry): $errMsg" -Level ERROR
     } finally {
         if (-not $isReusableSingleShot) {
             Stop-TaskSession -Session $sess -ActiveVmName $activeVm
@@ -744,7 +787,9 @@ foreach ($task in $selectedTasks) {
     }
 }
 $armSw.Stop()
-Write-EvalLog "=== [$Arm] Finished $totalTasks/$totalTasks tasks: pass=$passCount, fail=$failCount, elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds) ===" -Level OK
+$infraSummary = if ($infraErrCount -gt 0) { ", infra_err=$infraErrCount (re-run with -Resume to retry skipped task(s))" } else { '' }
+$summaryLevel = if ($infraErrCount -gt 0) { 'WARN' } else { 'OK' }
+Write-EvalLog "=== [$Arm] Finished $totalTasks/$totalTasks tasks: pass=$passCount, fail=$failCount$infraSummary, elapsed=$(Format-ElapsedShort $armSw.Elapsed.TotalSeconds) ===" -Level $summaryLevel
 } finally {
     Write-Progress -Id 1 -Activity "ITOpsEval [$Arm]" -Completed
     if ($null -ne $origWindowTitle) { try { $Host.UI.RawUI.WindowTitle = $origWindowTitle } catch { } }
